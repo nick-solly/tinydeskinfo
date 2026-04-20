@@ -165,6 +165,25 @@ Deno.serve(async (req) => {
       });
   }
 
+  console.log("Step 6 - Revalidate Cache");
+
+  const revalidateUrl = Deno.env.get("REVALIDATE_URL");
+  const revalidateSecret = Deno.env.get("REVALIDATE_SECRET");
+
+  if (revalidateUrl && revalidateSecret) {
+    const revalidateResp = await fetch(revalidateUrl, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${revalidateSecret}` },
+    });
+    if (!revalidateResp.ok) {
+      console.error(
+        `Revalidate failed: ${revalidateResp.status} ${await revalidateResp.text()}`,
+      );
+    }
+  } else {
+    console.warn("REVALIDATE_URL or REVALIDATE_SECRET not set — skipping");
+  }
+
   console.log("Done");
 
   return new Response("SUCCESS", {
