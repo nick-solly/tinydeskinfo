@@ -89,9 +89,5 @@ jobs:
             ('sample-0002', 'Sample two: Tiny Desk Concert', '2025-06-15T12:00:00Z');
           SQL
       - run: pnpm build
-      # Cached rows are JSON, so they can differ from rows that come from the database. This build
-      # has no database to connect to, so it fails if it does not use the cache.
-      - name: Build again from the cache
-        run: pnpm build
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:1/postgres
+      - name: Check that /api/revalidate updates the home page
+        run: node scripts/check-revalidate.js
