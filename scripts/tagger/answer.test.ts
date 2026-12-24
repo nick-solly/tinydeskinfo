@@ -132,9 +132,14 @@ test("instruments are complete only when an instrument tag is kept", () => {
     readAnswer(message({ instruments_complete: true, tags: [] }), "desk")
       .instruments_complete,
   ).toBe(false);
-  const tags = [tag("accordion", "image")];
+  const imageOnly = [tag("accordion", "image")];
   expect(
-    readAnswer(message({ instruments_complete: true, tags }), "desk")
+    readAnswer(message({ instruments_complete: true, tags: imageOnly }), "desk")
+      .instruments_complete,
+  ).toBe(false);
+  const textTag = [tag("accordion", "text")];
+  expect(
+    readAnswer(message({ instruments_complete: true, tags: textTag }), "desk")
       .instruments_complete,
   ).toBe(true);
 });

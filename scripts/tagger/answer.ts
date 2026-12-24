@@ -69,7 +69,10 @@ export function readAnswer(
         : null,
     instruments_complete:
       answer.instruments_complete &&
-      tags.some(({ tag }) => findTag(tag)!.facet === "instrument"),
+      tags.some(
+        ({ tag, source }) =>
+          source === "text" && findTag(tag)!.facet === "instrument",
+      ),
     tags,
   };
 }
