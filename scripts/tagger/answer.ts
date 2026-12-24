@@ -112,7 +112,7 @@ function cleanTags(tags: AnswerTag[]): AnswerTag[] {
 }
 
 /** A real calendar day from 2008-01-01 (the first Tiny Desk year) up to today. */
-function isDate(value: string | null) {
+export function isDate(value: string | null) {
   if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const time = Date.parse(value);
   const today = new Date().toISOString().slice(0, 10);

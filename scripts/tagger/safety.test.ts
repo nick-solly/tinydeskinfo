@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { assertWriteAllowed, isLocalDatabase } from "./safety.ts";
+import {
+  assertWriteAllowed,
+  describeDatabase,
+  isLocalDatabase,
+} from "./safety.ts";
 
 const REMOTE = "postgresql://user:secret@pooler.example.com:5432/postgres";
 const LOCAL = "postgresql://postgres:postgres@localhost:5432/postgres";
@@ -11,7 +15,16 @@ test("refuses to write to a remote database without --production", () => {
   ).toThrow("--production");
 });
 
+test("refuses --production with a local database", () => {
+  expect(() =>
+    assertWriteAllowed({ url: LOCAL, write: true, production: true }),
+  ).toThrow(
+    "This database is on this computer. Remove --production, or check DATABASE_URL: a value in the terminal replaces the one in .env.",
+  );
+});
+
 test.each([
+  { url: LOCAL, write: false, production: true },
   { url: REMOTE, write: false, production: false },
   { url: REMOTE, write: true, production: true },
   { url: LOCAL, write: true, production: false },
@@ -33,4 +46,18 @@ test.each([
   "postgresql:///x",
 ])("treats %s as not local", (url) => {
   expect(isLocalDatabase(url)).toBe(false);
+});
+
+test("describes a database by its host and name only", () => {
+  expect(describeDatabase(REMOTE)).toBe("pooler.example.com/postgres");
+});
+
+test.each([
+  "user:secret@pooler.example.com",
+  "postgresql://user:sec/ret@pooler.example.com/postgres",
+  "postgresql://user:12/secret@pooler.example.com/postgres",
+])("does not repeat an invalid URL: %s", (url) => {
+  expect(() => describeDatabase(url)).toThrow(
+    /^DATABASE_URL is not a valid database URL$/,
+  );
 });
