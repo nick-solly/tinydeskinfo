@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   date,
+  foreignKey,
   integer,
   pgTableCreator,
   primaryKey,
@@ -90,7 +91,10 @@ export const concerts = createTable("concert", {
   instrumentsComplete: boolean("instruments_complete").notNull().default(false),
   /** Set only when the concert date differs from the upload date. */
   performedOn: date("performed_on", { mode: "string" }),
-  /** Names of the fields that a person corrected. The tagger never changes them. */
+  /**
+   * Fields that a person corrected, with their names in this file, such as "artistName". The tagger
+   * never changes them.
+   */
   manualFields: text("manual_fields").array().notNull().default([]),
   inputHash: varchar("input_hash", { length: 40 }).notNull(),
   model: text("model"),
@@ -100,9 +104,7 @@ export const concerts = createTable("concert", {
 export const concertTags = createTable(
   "concert_tag",
   {
-    videoId: varchar("video_id", { length: 11 })
-      .notNull()
-      .references(() => concerts.videoId, { onDelete: "cascade" }),
+    videoId: varchar("video_id", { length: 11 }).notNull(),
     /** An id from src/lib/vocabulary.ts. */
     tag: varchar("tag", { length: 40 }).notNull(),
     source: varchar("source", {
@@ -117,5 +119,11 @@ export const concertTags = createTable(
   },
   (table) => [
     primaryKey({ columns: [table.videoId, table.tag, table.source] }),
+    // The generated name is longer than the 63 characters that Postgres keeps.
+    foreignKey({
+      name: "tinydeskinfo_concert_tag_video_id_fk",
+      columns: [table.videoId],
+      foreignColumns: [concerts.videoId],
+    }).onDelete("cascade"),
   ],
 ).enableRLS();

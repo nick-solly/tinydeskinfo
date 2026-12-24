@@ -23,5 +23,5 @@ CREATE TABLE "tinydeskinfo_concert" (
 );
 --> statement-breakpoint
 ALTER TABLE "tinydeskinfo_concert" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-ALTER TABLE "tinydeskinfo_concert_tag" ADD CONSTRAINT "tinydeskinfo_concert_tag_video_id_tinydeskinfo_concert_video_id_fk" FOREIGN KEY ("video_id") REFERENCES "public"."tinydeskinfo_concert"("video_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "tinydeskinfo_concert_tag" ADD CONSTRAINT "tinydeskinfo_concert_tag_video_id_fk" FOREIGN KEY ("video_id") REFERENCES "public"."tinydeskinfo_concert"("video_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tinydeskinfo_concert" ADD CONSTRAINT "tinydeskinfo_concert_video_id_tinydeskinfo_video_id_fk" FOREIGN KEY ("video_id") REFERENCES "public"."tinydeskinfo_video"("id") ON DELETE cascade ON UPDATE no action;
