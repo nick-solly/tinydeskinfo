@@ -12,10 +12,15 @@ import {
 import { concerts, concertTags, videos } from "../../src/server/db/schema.ts";
 import type { Answer } from "./answer.ts";
 import type { ModelReply, ModelRequest } from "./model.ts";
-import { fromKey } from "./requests.ts";
+import { fromKey, toKey } from "./requests.ts";
 import { runTagger, type RunOptions } from "./run.ts";
 import { isLocalDatabase } from "./safety.ts";
-import { connect, deleteImageTags, saveCorrection } from "./store.ts";
+import {
+  connect,
+  deleteImageTags,
+  loadCandidates,
+  saveCorrection,
+} from "./store.ts";
 
 // Never DATABASE_URL: on a developer's computer that is the production database.
 const url = process.env.TEST_DATABASE_URL;
@@ -41,6 +46,27 @@ const ANSWER: Answer = {
     { tag: "drums", source: "image", evidence: "still 1" },
   ],
 };
+
+function reply(
+  key: string,
+  answer: Partial<Answer> = {},
+  model = "claude-haiku-5-5",
+) {
+  const text = JSON.stringify({ ...ANSWER, ...answer });
+  return {
+    key,
+    message: {
+      model,
+      stop_reason: "end_turn",
+      content: [{ type: "text", text }],
+    },
+  } as ModelReply;
+}
+
+/** The lines of one list in the report, with its title. */
+function reportSection(report: string, title: string) {
+  return report.split("\n\n").find((part) => part.startsWith(title)) ?? "";
+}
 
 describe.skipIf(!url)("tagger with a database", () => {
   let connection: ReturnType<typeof connect>;
@@ -87,14 +113,7 @@ describe.skipIf(!url)("tagger with a database", () => {
           yield { key, error: "overloaded" };
           continue;
         }
-        const text = JSON.stringify({ ...ANSWER, ...answer });
-        yield {
-          key,
-          message: {
-            stop_reason: "end_turn",
-            content: [{ type: "text", text }],
-          },
-        } as ModelReply;
+        yield reply(key, answer);
       }
     }
     return runTagger(
@@ -258,6 +277,123 @@ describe.skipIf(!url)("tagger with a database", () => {
     }
     await expect(run({}, { scheduled: true })).rejects.toThrow("21 videos");
     expect(asked).toEqual([]);
+  });
+
+  const correctType = (id: string) =>
+    saveCorrection(connection.db, id, {
+      fields: { type: "desk" },
+      accept: [],
+      reject: [],
+    });
+  const storedKey = async () =>
+    toKey((await loadCandidates(connection.db))[0]!);
+
+  test("tags a concert again after its type is corrected", async () => {
+    await addVideo("video-00001", "Moby: Tiny Desk Concert", { duration: 225 });
+    await run({ "video-00001": { type: "clip" } });
+    await correctType("video-00001");
+    await run({});
+    expect(asked).toHaveLength(2);
+    expect(await loadConcert("video-00001")).toMatchObject({
+      type: "desk",
+      typeSource: "manual",
+      artistName: "Moby",
+    });
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+    ]);
+
+    await run({});
+    expect(asked).toHaveLength(2);
+  });
+
+  test("keeps a correction made during the wait, and tags the video next time", async () => {
+    await addVideo("video-00001", "Moby: Tiny Desk Concert", { duration: 225 });
+    await run({ "video-00001": { type: "clip" } });
+    beforeReply = () => correctType("video-00001");
+    await run({ "video-00001": { type: "clip" } }, { all: true });
+    expect(await loadConcert("video-00001")).toMatchObject({
+      type: "desk",
+      typeSource: "manual",
+    });
+
+    beforeReply = async () => undefined;
+    await run({});
+    expect(asked).toHaveLength(3);
+    expect((await loadConcert("video-00001"))?.artistName).toBe("Moby");
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+    ]);
+  });
+
+  test("saves a reply from an interrupted run and does not ask again", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    pending = [reply(await storedKey())];
+    await run({}, { all: true });
+    expect(asked).toEqual([]);
+    expect(await loadConcert("video-00001")).toBeDefined();
+  });
+
+  test("tags again when a reply from an interrupted run saw an old description", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    pending = [reply(await storedKey())];
+    await connection.db
+      .update(videos)
+      .set({ description: "New" })
+      .where(eq(videos.id, "video-00001"));
+    await run({});
+    expect(asked).toEqual([]);
+    expect(await loadConcert("video-00001")).toBeDefined();
+
+    pending = [];
+    await run({});
+    expect(asked).toEqual(["video-00001"]);
+  });
+
+  test("saves the name of the model that gave the reply", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    pending = [reply(await storedKey(), {}, "claude-sonnet-5-6")];
+    await run({});
+    expect((await loadConcert("video-00001"))?.model).toBe("claude-sonnet-5-6");
+  });
+
+  test("lists earlier videos in a run by hand, but not in a scheduled run", async () => {
+    const values = { updatedAt: new Date() };
+    await addVideo("video-00001", "Moby: Tiny Desk Concert", {
+      ...values,
+      duration: 225,
+    });
+    await addVideo("video-00002", "Olivia Dean: Tiny Desk Concert", values);
+    await addVideo("video-00003", "Laura Mvula: Tiny Desk Concert", values);
+    await run({
+      "video-00003": {
+        tags: [{ tag: "jazz", source: "text", evidence: "jazz" }],
+      },
+    });
+    await saveCorrection(connection.db, "video-00002", {
+      fields: {},
+      accept: ["pop"],
+      reject: [],
+    });
+    await saveCorrection(connection.db, "video-00003", {
+      fields: {},
+      accept: [],
+      reject: ["jazz"],
+    });
+
+    const { report } = await run({});
+    expect(reportSection(report, "Types that the model decided")).toContain(
+      "desk: Moby: Tiny Desk Concert",
+    );
+    const withoutGenre = reportSection(report, "Concerts without a genre");
+    expect(withoutGenre).toContain("Laura Mvula");
+    expect(withoutGenre).not.toContain("Olivia Dean");
+
+    const scheduled = await run({}, { scheduled: true });
+    expect(scheduled.report).not.toContain("Moby");
+    expect(scheduled.report).not.toContain("Laura Mvula");
   });
 
   test("deleting a video deletes its concert and tags", async () => {
