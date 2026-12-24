@@ -52,6 +52,17 @@ export function readAnswer(
 
   const type = knownType ?? answer.type;
   const tags = isVisible(type) ? cleanTags(answer.tags) : [];
+  // The model gives no tags for hidden types, so this answer is missing its tags, not complete.
+  if (
+    knownType &&
+    isVisible(knownType) &&
+    !isVisible(answer.type) &&
+    tags.length === 0
+  ) {
+    throw new Error(
+      `The model called this concert ${answer.type} and gave no tags`,
+    );
+  }
 
   const broadGenres = new Set(
     tags
