@@ -12,6 +12,8 @@ import { decidedType, type Candidate } from "./store.ts";
 
 export type TrialAnswers = Record<string, Answer>;
 
+export const SAMPLE_SIZE = 50;
+
 const SAMPLE_FILE = "trial-sample.json";
 const answersFile = (model: string) => `trial-answers-${model}.json`;
 const batchesFile = (model: string) => `trial-batches-${model}.json`;
@@ -53,16 +55,24 @@ export async function runTrial(
   candidates: Candidate[],
   again: boolean,
 ) {
-  const ids =
-    readJson<string[]>(SAMPLE_FILE) ??
-    chooseSample(candidates).map(({ video }) => video.id);
+  let ids = readJson<string[]>(SAMPLE_FILE);
+  if (!ids) {
+    ids = chooseSample(candidates).map(({ video }) => video.id);
+    if (ids.length < SAMPLE_SIZE) {
+      throw new Error(
+        `The sample needs ${SAMPLE_SIZE} concerts, but only ${ids.length} were found`,
+      );
+    }
+  }
   writeJson(SAMPLE_FILE, ids);
   const sample = candidates.filter(({ video }) => ids.includes(video.id));
 
   await Promise.all(
     TRIAL_MODELS.map(async (model) => {
-      if (!again && readJson(answersFile(model))) return;
       const pending = readJson<string[]>(batchesFile(model)) ?? [];
+      // A waiting batch is paid for, so it is collected even when there are older answers.
+      if (!again && pending.length === 0 && readJson(answersFile(model)))
+        return;
       const replies =
         pending.length > 0
           ? collectBatches(client, batchesFile(model))
@@ -91,7 +101,9 @@ export async function runTrial(
         return;
       }
       writeJson(answersFile(model), answers);
-      console.log(`${model}: ${Object.keys(answers).length} answers`);
+      console.log(
+        `${model}: answers for ${Object.keys(answers).length} of ${sample.length} concerts`,
+      );
     }),
   );
 }
@@ -100,10 +112,15 @@ export function loadTrial(candidates: Candidate[]) {
   const ids = readJson<string[]>(SAMPLE_FILE);
   if (!ids) throw new Error("Run `pnpm tagger trial` first");
   const answers = Object.fromEntries(
-    TRIAL_MODELS.map((model) => [
-      model,
-      readJson<TrialAnswers>(answersFile(model)) ?? {},
-    ]),
+    TRIAL_MODELS.map((model) => {
+      const saved = readJson<TrialAnswers>(answersFile(model));
+      if (!saved) {
+        throw new Error(
+          `${model} has no answers. Run \`pnpm tagger trial\` first`,
+        );
+      }
+      return [model, saved];
+    }),
   );
   return {
     sample: candidates.filter(({ video }) => ids.includes(video.id)),
