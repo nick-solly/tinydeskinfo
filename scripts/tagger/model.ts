@@ -76,12 +76,13 @@ async function submit(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to .tagger/${stateFile}.`,
+      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to the list in .tagger/${stateFile}, for example ["msgbatch_123"].`,
       { cause: error },
     );
   }
-  writeJson(stateFile, [...(readJson<string[]>(stateFile) ?? []), id]);
+  // First show the id, in case the file cannot be written.
   console.log(`Sent batch ${id} with ${requests.length} videos`);
+  writeJson(stateFile, [...(readJson<string[]>(stateFile) ?? []), id]);
 }
 
 /** Waits for every batch in the state file. A batch leaves the file after its last reply is used. */
