@@ -16,7 +16,7 @@ from **Connect** in the Supabase dashboard:
 | Local  | Session pooler     | 5432 |
 | Vercel | Transaction pooler | 6543 |
 
-To run the app locally:
+To run the app locally with Node.js 26:
 
 1. Copy `.env.example` to `.env` and fill in the values. Percent-encode special characters in the
    password.
