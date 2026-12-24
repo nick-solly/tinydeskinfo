@@ -56,6 +56,7 @@
       <div id="tags"></div>
       <h2>Missing tags</h2>
       <select id="add"></select>
+      <button id="add-button">Add</button>
       <ul id="missing"></ul>
     </section>
   </main>
@@ -65,14 +66,42 @@
     const label = (id) => vocabulary.find((tag) => tag.id === id).label;
     let index = 0;
 
-    async function save() {
+    // Saves run one after the other, so that they arrive in the order of the clicks.
+    let queue = Promise.resolve();
+    let waiting = 0;
+    const latest = new Map();
+    const unsaved = new Set();
+
+    async function send(id, answer) {
       const response = await fetch("/save", {
         method: "POST",
-        body: JSON.stringify(review),
+        body: JSON.stringify({ id, answer }),
       }).catch(() => null);
-      $("saved").textContent = response?.ok
-        ? "Saved"
-        : "NOT SAVED. Is the tagger still running?";
+      if (response?.ok) unsaved.delete(id);
+      else unsaved.add(id);
+    }
+
+    function showStatus() {
+      $("saved").textContent = unsaved.size
+        ? "NOT SAVED. Is the tagger still running?"
+        : waiting
+          ? "Saving..."
+          : "Saved";
+    }
+
+    function save(id) {
+      const answer = structuredClone(review[id]);
+      latest.set(id, answer);
+      waiting++;
+      showStatus();
+      queue = queue.then(async () => {
+        for (const other of [...unsaved].filter((x) => x !== id)) {
+          await send(other, latest.get(other));
+        }
+        await send(id, answer);
+        waiting--;
+        showStatus();
+      });
     }
 
     function button(text, pressed, onclick) {
@@ -89,7 +118,7 @@
       const change = (action) => () => {
         action();
         showAnswers();
-        void save();
+        save(video.id);
       };
       const done = videos.filter(({ id, tags }) =>
         tags.every((tag) => review[id]?.verdicts[tag.id]),
@@ -141,7 +170,10 @@
           .filter(({ id }) => !used.includes(id))
           .map(({ id, label, facet }) => new Option(`${facet}: ${label}`, id)),
       );
-      $("add").onchange = change(() => answer.missing.push($("add").value));
+      const addMissing = change(() => answer.missing.push($("add").value));
+      $("add-button").onclick = () => {
+        if ($("add").value) addMissing();
+      };
     }
 
     function showVideo(step) {
