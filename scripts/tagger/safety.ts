@@ -1,3 +1,4 @@
+/** Checks only the URL. A tunnel from localhost to a remote database counts as local. */
 export function isLocalDatabase(url: string) {
   return ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
 }
