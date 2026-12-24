@@ -328,6 +328,24 @@ describe.skipIf(!url)("tagger with a database", () => {
     ]);
   });
 
+  test("asks again when a collected reply has no tags for a corrected concert", async () => {
+    await addVideo("video-00001", "Moby: Tiny Desk Concert", { duration: 225 });
+    await run({ "video-00001": { type: "clip" } });
+    await correctType("video-00001");
+    pending = [reply(await storedKey(), { type: "clip", tags: [] })];
+    await run({});
+    expect(asked).toHaveLength(2);
+    expect((await loadConcert("video-00001"))?.artistName).toBe("Moby");
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+    ]);
+
+    pending = [];
+    await run({});
+    expect(asked).toHaveLength(2);
+  });
+
   test("saves a reply from an interrupted run and does not ask again", async () => {
     await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
     pending = [reply(await storedKey())];

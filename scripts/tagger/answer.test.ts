@@ -42,7 +42,8 @@ test("cuts long evidence to 200 characters", () => {
 });
 
 test("a type from a rule replaces the type from the model", () => {
-  expect(readAnswer(message({ type: "clip" }), "home").type).toBe("home");
+  const answer = message({ type: "clip", tags: [tag("cello")] });
+  expect(readAnswer(answer, "home").type).toBe("home");
 });
 
 test("a type that visitors cannot see has no tags", () => {
@@ -149,4 +150,24 @@ test("refuses an answer with a null character, which Postgres cannot store", () 
   expect(() => readAnswer(message({ tags }), "desk")).toThrow(
     "The answer contains a null character",
   );
+});
+
+test("refuses a known concert that the model called hidden and gave no tags", () => {
+  expect(() => readAnswer(message({ type: "clip" }), "desk")).toThrow(
+    "The model called this concert clip and gave no tags",
+  );
+});
+
+test("accepts a known concert that the model called hidden but tagged", () => {
+  const tags = [tag("cello")];
+  const answer = readAnswer(message({ type: "clip", tags }), "desk");
+  expect(answer).toMatchObject({ type: "desk", tags });
+});
+
+test("accepts a concert without tags when the model called it a concert", () => {
+  expect(readAnswer(message({ type: "desk" }), "desk").tags).toEqual([]);
+});
+
+test("accepts a hidden type without tags when no type is known", () => {
+  expect(readAnswer(message({ type: "clip" }), null).type).toBe("clip");
 });
