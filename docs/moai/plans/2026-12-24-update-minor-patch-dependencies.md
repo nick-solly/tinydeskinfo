@@ -290,4 +290,4 @@ supabase functions deploy refresh
 
 Then run `refresh` once and check in the Supabase logs that it finishes without errors.
 
-To undo a problem, revert the commit for that task. For Task 4, deploy the functions again after the revert.
+Do not squash the pull request, because a rollback needs the separate commits. To undo a problem, revert the commits from newest to oldest until the problem is gone. Later commits need earlier ones: `@t3-oss/env-nextjs` 0.13 (Task 3) needs zod 3.24 or later (Task 2), and tRPC 11.37 (Task 2) needs TypeScript 5.7.2 or later (Task 1). If you revert Task 4, deploy the functions again.
