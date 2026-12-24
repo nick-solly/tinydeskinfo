@@ -11,7 +11,10 @@ import {
 } from "./model.ts";
 
 const STATE = "test-batches.json";
-afterEach(() => rmSync(`.tagger/${STATE}`, { force: true }));
+afterEach(() => {
+  rmSync(`.tagger/${STATE}`, { force: true });
+  vi.useRealTimers();
+});
 
 async function collect(replies: AsyncIterable<ModelReply>) {
   const all: ModelReply[] = [];
@@ -28,18 +31,45 @@ async function* requests(count: number): AsyncGenerator<ModelRequest> {
   }
 }
 
-function fakeClient() {
-  const sent: string[] = [];
+/** Each request is about 70 bytes, so 300 bytes gives batches of four or five. */
+const SMALL_BATCHES = 300;
+
+type FakeOptions = {
+  /** Statuses that batch retrieve returns in turn. Then "ended". */
+  statuses?: string[];
+  /** The batches.create call with this number (1-based) rejects. */
+  failCreateAt?: number;
+};
+
+function fakeClient(options: FakeOptions = {}) {
+  const batches = new Map<string, string[]>();
+  const statuses = [...(options.statuses ?? [])];
+  let creates = 0;
   const messages = {
     create: vi.fn(async () => ({ id: "direct" })),
     batches: {
-      create: vi.fn(async (body: { requests: { custom_id: string }[] }) => {
-        sent.push(...body.requests.map((request) => request.custom_id));
-        return { id: "batch-1" };
-      }),
-      retrieve: vi.fn(async () => ({ processing_status: "ended" })),
-      results: vi.fn(async () =>
-        sent.map((custom_id, index) => ({
+      create: vi.fn(
+        async (
+          body: { requests: { custom_id: string }[] },
+          _options?: { maxRetries?: number },
+        ) => {
+          creates += 1;
+          if (creates === options.failCreateAt) {
+            throw new Error("socket hang up");
+          }
+          const id = `batch-${batches.size + 1}`;
+          batches.set(
+            id,
+            body.requests.map((request) => request.custom_id),
+          );
+          return { id };
+        },
+      ),
+      retrieve: vi.fn(async () => ({
+        processing_status: statuses.shift() ?? "ended",
+      })),
+      results: vi.fn(async (id: string) =>
+        (batches.get(id) ?? []).map((custom_id, index) => ({
           custom_id,
           result:
             index === 0
@@ -85,4 +115,48 @@ test("an interrupted run can collect its batch later", async () => {
   expect(readJson(STATE)).toEqual(["batch-1"]);
   const replies = await collect(collectBatches(client, STATE));
   expect(replies).toHaveLength(21);
+});
+
+test("a large run split into several batches replies once per request", async () => {
+  const { client, messages } = fakeClient();
+  const replies = await collect(
+    askModel(client, STATE, 21, requests(21), SMALL_BATCHES),
+  );
+  expect(messages.batches.create.mock.calls.length).toBeGreaterThan(1);
+  const keys = replies.map((reply) => reply.key).sort();
+  expect(keys).toEqual(Array.from({ length: 21 }, (_, i) => `key-${i}`).sort());
+  expect(readJson(STATE)).toEqual([]);
+});
+
+test("stopping after the first reply keeps every batch id", async () => {
+  const { client } = fakeClient();
+  await askModel(client, STATE, 21, requests(21), SMALL_BATCHES).next();
+  const ids = readJson<string[]>(STATE) ?? [];
+  expect(ids.length).toBeGreaterThan(1);
+  const replies = await collect(collectBatches(client, STATE));
+  expect(replies).toHaveLength(21);
+});
+
+test("a batch still in progress is waited for", async () => {
+  vi.useFakeTimers();
+  const { client, messages } = fakeClient({
+    statuses: ["in_progress", "in_progress"],
+  });
+  const pending = collect(askModel(client, STATE, 21, requests(21)));
+  await vi.advanceTimersByTimeAsync(60_000);
+  const replies = await pending;
+  expect(messages.batches.retrieve).toHaveBeenCalledTimes(3);
+  expect(replies).toHaveLength(21);
+});
+
+test("a failed batch send says it may have been accepted and keeps earlier ids", async () => {
+  const { client, messages } = fakeClient({ failCreateAt: 2 });
+  await expect(
+    askModel(client, STATE, 21, requests(21), SMALL_BATCHES).next(),
+  ).rejects.toThrow("may still have been accepted");
+  expect(messages.batches.create).toHaveBeenCalledTimes(2);
+  for (const [, options] of messages.batches.create.mock.calls) {
+    expect(options).toEqual({ maxRetries: 0 });
+  }
+  expect(readJson(STATE)).toEqual(["batch-1"]);
 });

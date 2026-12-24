@@ -26,6 +26,7 @@ export async function* askModel(
   stateFile: string,
   count: number,
   requests: AsyncIterable<ModelRequest>,
+  maxBatchBytes = MAX_BATCH_BYTES,
 ): AsyncGenerator<ModelReply> {
   if (count <= MAX_DIRECT_REQUESTS) {
     for await (const { key, params } of requests) {
@@ -42,7 +43,7 @@ export async function* askModel(
   let bytes = 0;
   for await (const request of requests) {
     const size = JSON.stringify(request).length;
-    if (batch.length > 0 && bytes + size > MAX_BATCH_BYTES) {
+    if (batch.length > 0 && bytes + size > maxBatchBytes) {
       await submit(client, stateFile, batch);
       batch = [];
       bytes = 0;
@@ -60,9 +61,25 @@ async function submit(
   stateFile: string,
   requests: ModelRequest[],
 ) {
-  const { id } = await client.messages.batches.create({
-    requests: requests.map(({ key, params }) => ({ custom_id: key, params })),
-  });
+  let id: string;
+  try {
+    // No retries: the SDK would repeat a send that may already have created a paid batch.
+    ({ id } = await client.messages.batches.create(
+      {
+        requests: requests.map(({ key, params }) => ({
+          custom_id: key,
+          params,
+        })),
+      },
+      { maxRetries: 0 },
+    ));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to .tagger/${stateFile}.`,
+      { cause: error },
+    );
+  }
   writeJson(stateFile, [...(readJson<string[]>(stateFile) ?? []), id]);
   console.log(`Sent batch ${id} with ${requests.length} videos`);
 }
