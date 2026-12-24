@@ -1,4 +1,3 @@
-import { findTag } from "../../src/lib/vocabulary.ts";
 import { isVisible, readAnswer, type Answer } from "./answer.ts";
 import { estimateCost, MAX_DIRECT_REQUESTS } from "./config.ts";
 import type { ModelReply, ModelRequest } from "./model.ts";
@@ -7,6 +6,7 @@ import {
   decidedType,
   inputHash,
   loadCandidates,
+  loadConcertsToCheck,
   loadNewestUpdate,
   loadUnusualTitles,
   saveConcert,
@@ -48,8 +48,6 @@ export async function runTagger(
 
   const saved = new Map<string, string>();
   const failures = new Map<string, string>();
-  const typesFromModel: string[] = [];
-  const withoutGenre: string[] = [];
 
   async function saveReplies(
     candidates: Candidate[],
@@ -73,19 +71,11 @@ export async function runTagger(
       // saves the same answers and does not pay for them again.
       await saveConcert(db, candidate, {
         inputHash: hash,
-        model: options.model,
+        model: message.model,
         answer,
       });
-      const { title } = candidate.video;
-      saved.set(videoId, title);
+      saved.set(videoId, candidate.video.title);
       failures.delete(videoId);
-      if (!decided) typesFromModel.push(`${answer.type}: ${title}`);
-      if (
-        isVisible(answer.type) &&
-        !answer.tags.some(({ tag }) => findTag(tag)?.facet === "genre")
-      ) {
-        withoutGenre.push(title);
-      }
     }
   }
 
@@ -151,10 +141,14 @@ export async function runTagger(
   if (again.length > 0) await send(again);
 
   const failed = forModel.filter(({ video }) => failures.has(video.id));
+  const toCheck = await loadConcertsToCheck(db);
+  // A scheduled report is read every day, so it lists only the videos of this run.
+  const listed = ({ id }: { id: string }) =>
+    !options.scheduled || saved.has(id);
   const section = (title: string, lines: string[]) =>
     lines.length ? ["", `${title} (${lines.length})`, ...lines] : [];
   return {
-    ok: failed.length <= forModel.length * MAX_FAILURE_RATE,
+    ok: failed.length <= (saved.size + failed.length) * MAX_FAILURE_RATE,
     report: [
       `Saved ${saved.size} videos. ${failed.length} failed.`,
       ...section(
@@ -164,8 +158,17 @@ export async function runTagger(
             `${video.id} ${video.title}: ${failures.get(video.id)}`,
         ),
       ),
-      ...section("Types that the model decided", typesFromModel.sort()),
-      ...section("Concerts without a genre", withoutGenre),
+      ...section(
+        "Types that the model decided",
+        toCheck.typesFromModel
+          .filter(listed)
+          .map(({ type, title }) => `${type}: ${title}`)
+          .sort(),
+      ),
+      ...section(
+        "Concerts without a genre",
+        toCheck.withoutGenre.filter(listed).map(({ title }) => title),
+      ),
       ...section(
         "Not tagged: long videos that mention Tiny Desk only in the description",
         (await loadUnusualTitles(db)).map(({ id, title }) => `${id} ${title}`),

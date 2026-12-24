@@ -3,6 +3,7 @@ import { and, eq, gte, ilike, inArray, max, not } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+import { findTag } from "../../src/lib/vocabulary.ts";
 import * as schema from "../../src/server/db/schema.ts";
 import { concerts, concertTags, videos } from "../../src/server/db/schema.ts";
 import { isVisible, type Answer } from "./answer.ts";
@@ -80,31 +81,34 @@ export async function saveConcert(
 ) {
   const { video } = candidate;
   const { answer } = result;
-  const decided = decidedType(candidate);
-  const type = decided ?? answer?.type;
-  if (!type) throw new Error(`No type for ${video.id}`);
-  const visible = isVisible(type);
-
-  const values = {
-    type,
-    typeSource: decided ? ("rule" as const) : ("model" as const),
-    artistName: visible
-      ? (artistFromTitle(video.title) ?? answer?.artist_name ?? null)
-      : null,
-    groupSize: visible && answer ? answer.group_size : ("unknown" as const),
-    instrumentsComplete: visible && !!answer?.instruments_complete,
-    performedOn: answer?.performed_on ?? null,
-    inputHash: result.inputHash,
-    model: result.model,
-    taggedAt: new Date(),
-  };
 
   await db.transaction(async (tx) => {
+    // Read again: a person may have corrected the concert while the run waited for the model.
     const [existing] = await tx
-      .select({ manualFields: concerts.manualFields })
+      .select()
       .from(concerts)
       .where(eq(concerts.videoId, video.id))
       .for("update");
+    const decided = decidedType({ video, concert: existing ?? null });
+    const type = decided ?? answer?.type;
+    if (!type) throw new Error(`No type for ${video.id}`);
+    const visible = isVisible(type);
+    // An answer for a hidden type has no tags. An empty hash makes the next run tag the video.
+    const incomplete = visible && (!answer || !isVisible(answer.type));
+
+    const values = {
+      type,
+      typeSource: decided ? ("rule" as const) : ("model" as const),
+      artistName: visible
+        ? (artistFromTitle(video.title) ?? answer?.artist_name ?? null)
+        : null,
+      groupSize: visible && answer ? answer.group_size : ("unknown" as const),
+      instrumentsComplete: visible && !!answer?.instruments_complete,
+      performedOn: answer?.performed_on ?? null,
+      inputHash: incomplete ? "" : result.inputHash,
+      model: result.model,
+      taggedAt: new Date(),
+    };
     const kept = new Set(existing?.manualFields);
     if (kept.has("type")) kept.add("typeSource");
     const changes = Object.fromEntries(
@@ -144,19 +148,23 @@ export async function saveCorrection(
   const { fields, accept, reject } = correction;
   await db.transaction(async (tx) => {
     const [concert] = await tx
-      .select({ manualFields: concerts.manualFields })
+      .select({ manualFields: concerts.manualFields, type: concerts.type })
       .from(concerts)
       .where(eq(concerts.videoId, videoId))
       .for("update");
     if (!concert) throw new Error(`${videoId} has no concert row`);
 
     const names = Object.keys(fields);
+    // A hidden concert was saved without artist and tags. An empty hash makes the next run tag it.
+    const becomesVisible =
+      !!fields.type && isVisible(fields.type) && !isVisible(concert.type);
     if (names.length > 0) {
       await tx
         .update(concerts)
         .set({
           ...fields,
           ...(fields.type && { typeSource: "manual" as const }),
+          ...(becomesVisible && { inputHash: "" }),
           manualFields: [...new Set([...concert.manualFields, ...names])],
         })
         .where(eq(concerts.videoId, videoId));
@@ -176,6 +184,55 @@ export async function saveCorrection(
       }
     }
   });
+}
+
+/** What a person may want to check by hand. Each list is sorted by title. */
+export async function loadConcertsToCheck(db: Database) {
+  const rows = await db
+    .select({
+      id: videos.id,
+      title: videos.title,
+      type: concerts.type,
+      typeSource: concerts.typeSource,
+    })
+    .from(concerts)
+    .innerJoin(videos, eq(videos.id, concerts.videoId))
+    .orderBy(videos.title);
+  const tags = await db
+    .select({
+      videoId: concertTags.videoId,
+      tag: concertTags.tag,
+      status: concertTags.status,
+    })
+    .from(concertTags);
+
+  // A rejection by a person also removes the same tag from the model.
+  const rejected = new Set(
+    tags
+      .filter(({ status }) => status === "rejected")
+      .map(({ videoId, tag }) => `${videoId}/${tag}`),
+  );
+  const withGenre = new Set(
+    tags
+      .filter(
+        ({ videoId, tag }) =>
+          findTag(tag)?.facet === "genre" && !rejected.has(`${videoId}/${tag}`),
+      )
+      .map(({ videoId }) => videoId),
+  );
+  const toItem = ({ id, title, type }: (typeof rows)[number]) => ({
+    id,
+    title,
+    type,
+  });
+  return {
+    typesFromModel: rows
+      .filter(({ typeSource }) => typeSource === "model")
+      .map(toItem),
+    withoutGenre: rows
+      .filter(({ id, type }) => isVisible(type) && !withGenre.has(id))
+      .map(toItem),
+  };
 }
 
 export async function countImageTags(db: Database) {
