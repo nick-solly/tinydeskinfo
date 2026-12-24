@@ -63,8 +63,10 @@
   <script type="module">
     const { videos, vocabulary, review } = await (await fetch("/data")).json();
     const $ = (id) => document.getElementById(id);
-    const label = (id) => vocabulary.find((tag) => tag.id === id).label;
+    // A saved review can hold a tag that the vocabulary no longer has.
+    const label = (id) => vocabulary.find((tag) => tag.id === id)?.label ?? id;
     let index = 0;
+    let shown;
 
     // Saves run one after the other, so that they arrive in the order of the clicks.
     let queue = Promise.resolve();
@@ -103,6 +105,11 @@
         showStatus();
       });
     }
+
+    // The browser asks before it closes the tab, so that no click is lost.
+    window.addEventListener("beforeunload", (event) => {
+      if (waiting || unsaved.size) event.preventDefault();
+    });
 
     function button(text, pressed, onclick) {
       const element = document.createElement("button");
@@ -163,6 +170,8 @@
           return item;
         }),
       );
+      const chosen = shown === video.id ? $("add").value : "";
+      shown = video.id;
       const used = [...video.tags.map(({ id }) => id), ...answer.missing];
       $("add").replaceChildren(
         new Option("Add a tag that is missing", ""),
@@ -170,6 +179,10 @@
           .filter(({ id }) => !used.includes(id))
           .map(({ id, label, facet }) => new Option(`${facet}: ${label}`, id)),
       );
+      const options = [...$("add").options];
+      $("add").value = options.some(({ value }) => value === chosen)
+        ? chosen
+        : "";
       const addMissing = change(() => answer.missing.push($("add").value));
       $("add-button").onclick = () => {
         if ($("add").value) addMissing();
