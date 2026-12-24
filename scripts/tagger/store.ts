@@ -22,10 +22,15 @@ export function connect(url: string) {
   return { db: drizzle(client, { schema }), close: () => client.end() };
 }
 
-/** Changes when YouTube's text or length changes, so that the video is tagged again. */
-export function inputHash(video: Video) {
+/**
+ * Changes when YouTube's text or length changes, or when a person or a title rule decides another
+ * type, so that the video is tagged again.
+ */
+export function inputHash(candidate: Candidate) {
+  const { title, description, duration } = candidate.video;
+  const input = [title, description, duration, decidedType(candidate)];
   return createHash("sha256")
-    .update(JSON.stringify([video.title, video.description, video.duration]))
+    .update(JSON.stringify(input))
     .digest("hex")
     .slice(0, 40);
 }
@@ -93,8 +98,6 @@ export async function saveConcert(
     const type = decided ?? answer?.type;
     if (!type) throw new Error(`No type for ${video.id}`);
     const visible = isVisible(type);
-    // An answer for a hidden type has no tags. An empty hash makes the next run tag the video.
-    const incomplete = visible && (!answer || !isVisible(answer.type));
 
     const values = {
       type,
@@ -105,7 +108,7 @@ export async function saveConcert(
       groupSize: visible && answer ? answer.group_size : ("unknown" as const),
       instrumentsComplete: visible && !!answer?.instruments_complete,
       performedOn: answer?.performed_on ?? null,
-      inputHash: incomplete ? "" : result.inputHash,
+      inputHash: result.inputHash,
       model: result.model,
       taggedAt: new Date(),
     };
@@ -148,23 +151,19 @@ export async function saveCorrection(
   const { fields, accept, reject } = correction;
   await db.transaction(async (tx) => {
     const [concert] = await tx
-      .select({ manualFields: concerts.manualFields, type: concerts.type })
+      .select({ manualFields: concerts.manualFields })
       .from(concerts)
       .where(eq(concerts.videoId, videoId))
       .for("update");
     if (!concert) throw new Error(`${videoId} has no concert row`);
 
     const names = Object.keys(fields);
-    // A hidden concert was saved without artist and tags. An empty hash makes the next run tag it.
-    const becomesVisible =
-      !!fields.type && isVisible(fields.type) && !isVisible(concert.type);
     if (names.length > 0) {
       await tx
         .update(concerts)
         .set({
           ...fields,
           ...(fields.type && { typeSource: "manual" as const }),
-          ...(becomesVisible && { inputHash: "" }),
           manualFields: [...new Set([...concert.manualFields, ...names])],
         })
         .where(eq(concerts.videoId, videoId));
