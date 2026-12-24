@@ -1,14 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
-import { parseArgs } from "node:util";
 
-import { findTag } from "../../src/lib/vocabulary.ts";
-import {
-  CONCERT_TYPES,
-  GROUP_SIZES,
-  type ConcertType,
-  type GroupSize,
-} from "../../src/server/db/schema.ts";
+import { parseCommand } from "./args.ts";
 import { estimateCost, TAGGING_MODEL, TRIAL_MODELS } from "./config.ts";
 import { readJson, writeText } from "./files.ts";
 import { fetchImages } from "./images.ts";
@@ -16,7 +9,7 @@ import { importReview } from "./importReview.ts";
 import { askModel, collectBatches } from "./model.ts";
 import { serveReview } from "./review.ts";
 import { runTagger } from "./run.ts";
-import { assertWriteAllowed } from "./safety.ts";
+import { assertWriteAllowed, describeDatabase } from "./safety.ts";
 import { formatScores, type Review } from "./score.ts";
 import {
   connect,
@@ -48,38 +41,10 @@ Commands that change the database do a dry run. Add --write to save, and
 
 const BATCHES_FILE = "run-batches.json";
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    write: { type: "boolean", default: false },
-    production: { type: "boolean", default: false },
-    all: { type: "boolean", default: false },
-    scheduled: { type: "boolean", default: false },
-    again: { type: "boolean", default: false },
-    type: { type: "string" },
-    artist: { type: "string" },
-    size: { type: "string" },
-    "performed-on": { type: "string" },
-    add: { type: "string", multiple: true, default: [] },
-    reject: { type: "string", multiple: true, default: [] },
-  },
-});
-const [command, argument] = positionals;
-
 function requireEnv(name: string) {
   const value = process.env[name];
   if (!value) throw new Error(`Set ${name}`);
   return value;
-}
-
-function oneOf<T extends string>(
-  name: string,
-  value: string,
-  allowed: readonly T[],
-): T {
-  const found = allowed.find((item) => item === value);
-  if (!found) throw new Error(`--${name} must be one of ${allowed.join(", ")}`);
-  return found;
 }
 
 async function updateSite() {
@@ -95,22 +60,28 @@ async function updateSite() {
 }
 
 async function main() {
-  if (!command) {
+  const args = parseCommand(process.argv.slice(2));
+  if (args.command === "help") {
     console.log(HELP);
     return;
   }
   const url = requireEnv("DATABASE_URL");
-  const { write, production } = values;
+  const write = "write" in args && args.write === true;
+  const production = "production" in args && args.production === true;
+  console.log(`Database: ${describeDatabase(url)}`);
   assertWriteAllowed({ url, write, production });
+  // Fail before any work or cost, not after.
+  if (args.command === "trial" || (args.command === "run" && write)) {
+    requireEnv("ANTHROPIC_API_KEY");
+  }
   if (write && production) {
-    // Fail before any cost, not after.
     requireEnv("REVALIDATE_URL");
     requireEnv("REVALIDATE_SECRET");
   }
 
   const { db, close } = connect(url);
   try {
-    switch (command) {
+    switch (args.command) {
       case "run": {
         // The client needs a key, so a dry run does not create one.
         const client = () => new Anthropic();
@@ -125,8 +96,8 @@ async function main() {
           {
             model: TAGGING_MODEL,
             write,
-            all: values.all,
-            scheduled: values.scheduled,
+            all: args.all,
+            scheduled: args.scheduled,
           },
         );
         console.log(report);
@@ -148,7 +119,7 @@ async function main() {
             `${model}: about USD ${estimateCost(model, 50).toFixed(2)}`,
           );
         }
-        await runTrial(new Anthropic(), await loadCandidates(db), values.again);
+        await runTrial(new Anthropic(), await loadCandidates(db), args.again);
         return;
       }
       case "review": {
@@ -157,8 +128,7 @@ async function main() {
         return;
       }
       case "import-review": {
-        if (!argument) throw new Error("Give the review file");
-        const review = JSON.parse(readFileSync(argument, "utf8")) as Review;
+        const review = JSON.parse(readFileSync(args.file, "utf8")) as Review;
         const { sample, answers } = loadTrial(await loadCandidates(db));
         console.log(formatScores(answers, review).join("\n"));
         if (!write) {
@@ -170,35 +140,16 @@ async function main() {
         break;
       }
       case "correct": {
-        if (!argument) throw new Error("Give the video id");
-        const tags = [...values.add, ...values.reject];
-        const unknown = tags.filter((tag) => !findTag(tag));
-        if (unknown.length) {
-          throw new Error(`Not in the vocabulary: ${unknown.join(", ")}`);
-        }
-        const correction = {
-          fields: {
-            ...(values.type && {
-              type: oneOf<ConcertType>("type", values.type, CONCERT_TYPES),
-            }),
-            ...(values.artist && { artistName: values.artist }),
-            ...(values.size && {
-              groupSize: oneOf<GroupSize>("size", values.size, GROUP_SIZES),
-            }),
-            ...(values["performed-on"] && {
-              performedOn: values["performed-on"],
-            }),
-          },
-          accept: values.add,
-          reject: values.reject,
-        };
-        console.log(argument, correction);
+        const { videoId, correction } = args;
+        console.log(videoId, correction);
         if (!write) {
           console.log("Dry run. Add --write to save.");
           return;
         }
-        await saveCorrection(db, argument, correction);
-        if (values.type) console.log("The next run tags this video again.");
+        await saveCorrection(db, videoId, correction);
+        if (correction.fields.type) {
+          console.log("The next run tags this video again.");
+        }
         break;
       }
       case "delete-image-tags": {
@@ -210,8 +161,6 @@ async function main() {
         await deleteImageTags(db);
         break;
       }
-      default:
-        throw new Error(`Unknown command: ${command}\n\n${HELP}`);
     }
     if (production) await updateSite();
   } finally {
