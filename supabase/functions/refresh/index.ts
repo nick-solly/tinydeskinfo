@@ -132,7 +132,7 @@ Deno.serve(async (req) => {
     publishedAt: new Date(video.snippet?.publishedAt!),
     viewCount: Number(video.statistics?.viewCount || 0),
     likeCount: Number(video.statistics?.likeCount || 0),
-    favoriteCount: Number(video.statistics?.favoriteCount || 0),
+    favouriteCount: Number(video.statistics?.favoriteCount || 0),
     commentCount: Number(video.statistics?.commentCount || 0),
     duration: durationToSeconds(video.contentDetails?.duration || "PT0S"),
   }));
