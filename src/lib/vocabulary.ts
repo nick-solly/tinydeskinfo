@@ -98,7 +98,11 @@ const INSTRUMENTS: Record<string, string[]> = {
   ],
 };
 
-/** "R&B and soul" becomes "r-and-b-and-soul". */
+/**
+ * "R&B and soul" becomes "r-and-b-and-soul".
+ *
+ * The ids are stored in the database, so changing a label needs a data migration.
+ */
 function toId(label: string) {
   return label
     .toLowerCase()
