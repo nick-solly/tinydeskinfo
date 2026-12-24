@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Review tags</title>
+  <style>
+    body {
+      font: 16px/1.5 system-ui;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+    iframe {
+      width: 100%;
+      aspect-ratio: 16/9;
+      border: 0;
+    }
+    #description {
+      white-space: pre-wrap;
+      max-height: 40vh;
+      overflow: auto;
+    }
+    .tag {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid #ddd;
+    }
+    .tag small {
+      color: #555;
+      display: block;
+    }
+    button[aria-pressed="true"] {
+      background: #1d4ed8;
+      color: #fff;
+    }
+  </style>
+  <h1 id="title"></h1>
+  <p>
+    <button id="previous">Previous</button>
+    <button id="next">Next</button>
+    <span id="progress"></span> <span id="saved" role="status"></span>
+  </p>
+  <main>
+    <section>
+      <iframe id="video" title="Video" allowfullscreen></iframe>
+      <p id="description"></p>
+    </section>
+    <section>
+      <h2>Is each tag right for this set?</h2>
+      <div id="tags"></div>
+      <h2>Missing tags</h2>
+      <select id="add"></select>
+      <ul id="missing"></ul>
+    </section>
+  </main>
+  <script type="module">
+    const { videos, vocabulary, review } = await (await fetch("/data")).json();
+    const $ = (id) => document.getElementById(id);
+    const label = (id) => vocabulary.find((tag) => tag.id === id).label;
+    let index = 0;
+
+    async function save() {
+      const response = await fetch("/save", {
+        method: "POST",
+        body: JSON.stringify(review),
+      }).catch(() => null);
+      $("saved").textContent = response?.ok
+        ? "Saved"
+        : "NOT SAVED. Is the tagger still running?";
+    }
+
+    function button(text, pressed, onclick) {
+      const element = document.createElement("button");
+      element.textContent = text;
+      element.ariaPressed = String(pressed);
+      element.onclick = onclick;
+      return element;
+    }
+
+    function showAnswers() {
+      const video = videos[index];
+      const answer = (review[video.id] ??= { verdicts: {}, missing: [] });
+      const change = (action) => () => {
+        action();
+        showAnswers();
+        void save();
+      };
+      const done = videos.filter(({ id, tags }) =>
+        tags.every((tag) => review[id]?.verdicts[tag.id]),
+      ).length;
+      $("progress").textContent =
+        `Video ${index + 1} of ${videos.length}. ${done} complete.`;
+
+      $("tags").replaceChildren(
+        ...video.tags.map(({ id, evidence }) => {
+          const row = document.createElement("div");
+          row.className = "tag";
+          const name = document.createElement("div");
+          const small = document.createElement("small");
+          small.textContent = evidence.join(" | ");
+          name.append(label(id), small);
+          row.append(
+            name,
+            ...["right", "wrong"].map((verdict) =>
+              button(
+                verdict,
+                answer.verdicts[id] === verdict,
+                change(() => (answer.verdicts[id] = verdict)),
+              ),
+            ),
+          );
+          return row;
+        }),
+      );
+      $("missing").replaceChildren(
+        ...answer.missing.map((id) => {
+          const item = document.createElement("li");
+          item.append(
+            `${label(id)} `,
+            button(
+              "Remove",
+              false,
+              change(
+                () => (answer.missing = answer.missing.filter((x) => x !== id)),
+              ),
+            ),
+          );
+          return item;
+        }),
+      );
+      const used = [...video.tags.map(({ id }) => id), ...answer.missing];
+      $("add").replaceChildren(
+        new Option("Add a tag that is missing", ""),
+        ...vocabulary
+          .filter(({ id }) => !used.includes(id))
+          .map(({ id, label, facet }) => new Option(`${facet}: ${label}`, id)),
+      );
+      $("add").onchange = change(() => answer.missing.push($("add").value));
+    }
+
+    function showVideo(step) {
+      index = Math.min(Math.max(index + step, 0), videos.length - 1);
+      const video = videos[index];
+      $("title").textContent = video.title;
+      $("description").textContent = video.description;
+      $("video").src = `https://www.youtube-nocookie.com/embed/${video.id}`;
+      showAnswers();
+    }
+    $("previous").onclick = () => showVideo(-1);
+    $("next").onclick = () => showVideo(1);
+    showVideo(0);
+  </script>
+</html>
