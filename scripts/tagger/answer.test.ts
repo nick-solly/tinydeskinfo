@@ -143,3 +143,10 @@ test("instruments are complete only when an instrument tag is kept", () => {
       .instruments_complete,
   ).toBe(true);
 });
+
+test("refuses an answer with a null character, which Postgres cannot store", () => {
+  const tags = [{ ...tag("cello"), evidence: "a\u0000b" }];
+  expect(() => readAnswer(message({ tags }), "desk")).toThrow(
+    "The answer contains a null character",
+  );
+});
