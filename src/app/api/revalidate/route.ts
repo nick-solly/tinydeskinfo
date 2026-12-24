@@ -10,6 +10,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  revalidateTag(VIDEOS_CACHE_TAG);
+  revalidateTag(VIDEOS_CACHE_TAG, { expire: 0 });
   return NextResponse.json({ revalidated: true, tag: VIDEOS_CACHE_TAG });
 }
