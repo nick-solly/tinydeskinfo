@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 /** Local files of the tagger. Git ignores this folder. */
 const FOLDER = ".tagger";
@@ -14,8 +14,11 @@ export function readJson<T>(name: string): T | null {
 
 export function writeText(name: string, text: string) {
   mkdirSync(FOLDER, { recursive: true });
-  writeFileSync(`${FOLDER}/${name}`, text);
-  return `${FOLDER}/${name}`;
+  // Write a temporary file, then rename it, so a crash cannot leave half a file.
+  const path = `${FOLDER}/${name}`;
+  writeFileSync(`${path}.tmp`, text);
+  renameSync(`${path}.tmp`, path);
+  return path;
 }
 
 export function writeJson(name: string, value: unknown) {
