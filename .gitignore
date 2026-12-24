@@ -24,6 +24,9 @@ next-env.d.ts
 # production
 /build
 
+# session handoff notes
+/docs/handoffs/
+
 # misc
 .DS_Store
 *.pem
