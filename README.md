@@ -16,15 +16,26 @@ from **Connect** in the Supabase dashboard:
 | Local  | Session pooler     | 5432 |
 | Vercel | Transaction pooler | 6543 |
 
-To run the app locally with Node.js 26:
+To run the app locally with Node.js 26 and pnpm 10:
 
 1. Copy `.env.example` to `.env` and fill in the values. Percent-encode special characters in the
    password.
-2. Run `yarn install`
-3. Run `yarn dev`
+2. Run `pnpm install`
+3. Run `pnpm dev`
 
-Both connections use the same production database. `yarn db:push`, `yarn db:migrate` and edits in
-`yarn db:studio` change live data.
+Both connections use the same production database. `pnpm db:push`, `pnpm db:migrate` and edits in
+`pnpm db:studio` change live data.
+
+### Checks
+
+`pnpm install` sets up the Git hooks:
+
+- Before each commit, ESLint and Prettier fix the staged files.
+- Before each push, TypeScript checks the whole project.
+
+GitHub Actions runs lint, typecheck, formatting and a production build on every pull request and
+every push to `main`. The build uses an empty Postgres database inside the workflow, never the
+production one.
 
 ### Drizzle Migrations
 
