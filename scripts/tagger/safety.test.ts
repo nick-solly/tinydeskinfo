@@ -61,3 +61,21 @@ test.each([
     /^DATABASE_URL is not a valid database URL$/,
   );
 });
+
+test.each([
+  "postgresql://user:sec@ret?x@host/db",
+  "postgresql://user:sec@ret#x@host/db",
+  "postgresql://user:12/sec?ret@host/db",
+])("refuses %s without repeating a part of it", (url) => {
+  for (const read of [describeDatabase, isLocalDatabase]) {
+    expect(() => read(url)).toThrow(
+      /^DATABASE_URL is not a valid database URL$/,
+    );
+  }
+});
+
+test("accepts a query, and does not print it", () => {
+  expect(describeDatabase(`${REMOTE}?sslmode=require`)).toBe(
+    "pooler.example.com/postgres",
+  );
+});

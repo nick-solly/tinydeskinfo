@@ -1,11 +1,12 @@
 /** The errors never repeat the URL, because it holds the password. */
 function parseDatabaseUrl(value: string) {
   const url = URL.canParse(value) ? new URL(value) : null;
-  // An "@" in the path means that a "/" in the password moved the end of the host.
+  // A "/", "?" or "#" in the password that is not escaped moves the end of the host. The rest of the
+  // password, with its "@", is then in the path, the query or the fragment.
   if (
     !url ||
     !["postgres:", "postgresql:"].includes(url.protocol) ||
-    url.pathname.includes("@")
+    [url.pathname, url.search, url.hash].some((part) => part.includes("@"))
   ) {
     throw new Error("DATABASE_URL is not a valid database URL");
   }

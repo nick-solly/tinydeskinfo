@@ -86,7 +86,7 @@ async function updateSite() {
     // A network failure of fetch gives its reason in the cause.
     const reason = messageOf((error as Error).cause ?? error);
     throw new Error(
-      `The data is saved, but the site was not updated: ${reason}. Run the command again, or wait for the next hourly refresh.`,
+      `The data is saved, but the site was not updated: ${reason}. The next hourly refresh updates it.`,
     );
   }
 }
@@ -190,7 +190,9 @@ async function main() {
         }
         const saved = await importReview(db, sample, answers, review);
         reportImport(saved, "Saved");
-        if (saved.noAnswer.length) process.exitCode = 1;
+        if (saved.noAnswer.length || saved.notInSample.length) {
+          process.exitCode = 1;
+        }
         break;
       }
       case "correct": {
