@@ -161,12 +161,14 @@ export async function runTagger(
         "Types that the model decided",
         toCheck.typesFromModel
           .filter(listed)
-          .map(({ type, title }) => `${type}: ${title}`)
-          .sort(),
+          .sort((a, b) => a.type.localeCompare(b.type))
+          .map(({ id, type, title }) => `${id} ${type}: ${title}`),
       ),
       ...section(
         "Concerts without a genre",
-        toCheck.withoutGenre.filter(listed).map(({ title }) => title),
+        toCheck.withoutGenre
+          .filter(listed)
+          .map(({ id, title }) => `${id} ${title}`),
       ),
       ...section(
         "Not tagged: long videos that mention Tiny Desk only in the description",
