@@ -5,6 +5,9 @@
 await import("./src/env.js");
 
 /** @type {import("next").NextConfig} */
-const config = {};
+const config = {
+  // Security updates come from `pnpm audit`, not from reminders in `next dev` and `next build`.
+  experimental: { agentUpgrade: false },
+};
 
 export default config;
