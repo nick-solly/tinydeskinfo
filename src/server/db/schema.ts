@@ -3,10 +3,13 @@
 
 import { sql } from "drizzle-orm";
 import {
+  boolean,
+  date,
+  integer,
   pgTableCreator,
+  primaryKey,
   text,
   timestamp,
-  integer,
   varchar,
 } from "drizzle-orm/pg-core";
 
@@ -35,3 +38,84 @@ export const videos = createTable("video", {
     () => new Date(),
   ),
 });
+
+/** Types that visitors can see. */
+export const VISIBLE_TYPES = [
+  "desk",
+  "home",
+  "festival",
+  "family_hour",
+  "international",
+  "archive",
+] as const;
+
+export const CONCERT_TYPES = [
+  ...VISIBLE_TYPES,
+  "duplicate",
+  "compilation",
+  "talk",
+  "clip",
+] as const;
+
+export const GROUP_SIZES = [
+  "solo",
+  "duo",
+  "small",
+  "large",
+  "unknown",
+] as const;
+
+export type ConcertType = (typeof CONCERT_TYPES)[number];
+export type GroupSize = (typeof GROUP_SIZES)[number];
+
+/**
+ * One row for each video with "tiny desk" in its title. Only the tagger writes here.
+ *
+ * Row-level security keeps the table out of Supabase's public API. The app connects as the owner,
+ * so it can still read everything.
+ */
+export const concerts = createTable("concert", {
+  videoId: varchar("video_id", { length: 11 })
+    .primaryKey()
+    .references(() => videos.id, { onDelete: "cascade" }),
+  type: varchar("type", { length: 20, enum: CONCERT_TYPES }).notNull(),
+  typeSource: varchar("type_source", {
+    length: 10,
+    enum: ["rule", "model", "manual"],
+  }).notNull(),
+  artistName: text("artist_name"),
+  groupSize: varchar("group_size", { length: 10, enum: GROUP_SIZES })
+    .notNull()
+    .default("unknown"),
+  instrumentsComplete: boolean("instruments_complete").notNull().default(false),
+  /** Set only when the concert date differs from the upload date. */
+  performedOn: date("performed_on", { mode: "string" }),
+  /** Names of the fields that a person corrected. The tagger never changes them. */
+  manualFields: text("manual_fields").array().notNull().default([]),
+  inputHash: varchar("input_hash", { length: 40 }).notNull(),
+  model: text("model"),
+  taggedAt: timestamp("tagged_at", { withTimezone: true }).notNull(),
+}).enableRLS();
+
+export const concertTags = createTable(
+  "concert_tag",
+  {
+    videoId: varchar("video_id", { length: 11 })
+      .notNull()
+      .references(() => concerts.videoId, { onDelete: "cascade" }),
+    /** An id from src/lib/vocabulary.ts. */
+    tag: varchar("tag", { length: 40 }).notNull(),
+    source: varchar("source", {
+      length: 10,
+      enum: ["text", "image", "manual"],
+    }).notNull(),
+    /** Only manual rows can be "rejected". */
+    status: varchar("status", { length: 10, enum: ["accepted", "rejected"] })
+      .notNull()
+      .default("accepted"),
+    evidence: varchar("evidence", { length: 200 }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.videoId, table.tag, table.source] }),
+  ],
+).enableRLS();
