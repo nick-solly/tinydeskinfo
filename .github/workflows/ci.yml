@@ -36,6 +36,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm ${{ matrix.script }}
 
+  # tsconfig.json excludes the Supabase functions, so the typecheck job does not cover them.
+  functions:
+    name: deno check (${{ matrix.function }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        function: [refresh, test]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --node-modules-dir=none --no-lock index.ts
+        working-directory: supabase/functions/${{ matrix.function }}
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -64,4 +81,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
+      - name: Add sample videos
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO tinydeskinfo_video (id, title, published_at) VALUES
+            ('sample-0001', 'Sample one: Tiny Desk Concert', '2026-01-02T12:00:00Z'),
+            ('sample-0002', 'Sample two: Tiny Desk Concert', '2025-06-15T12:00:00Z');
+          SQL
       - run: pnpm build
+      # Cached rows are JSON, so they can differ from rows that come from the database. This build
+      # has no database to connect to, so it fails if it does not use the cache.
+      - name: Build again from the cache
+        run: pnpm build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:1/postgres
