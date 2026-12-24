@@ -79,12 +79,63 @@ test("a tag with text and image evidence is not only from images", () => {
   });
 });
 
-test("writes one line for each model and facet", () => {
-  expect(
-    formatScores({ m: { a: answer([["jazz", "text"]]) } }, review),
-  ).toEqual([
-    "m genre: 100% right (1 of 1), 0 missing, 0 right only from images",
-    "m instrument: 0% right (0 of 0), 3 missing, 0 right only from images",
+test("a tag added by hand that the model gives counts only as right", () => {
+  const added = { a: { verdicts: {}, missing: ["flute"] } };
+  const answers = { a: answer([["flute", "text"]]) };
+  expect(scoreModel(answers, added, "instrument")).toMatchObject({
+    right: 1,
+    missing: 0,
+  });
+});
+
+test("a verdict counts more than an earlier missing entry", () => {
+  const changed = {
+    a: { verdicts: { flute: "wrong" as const }, missing: ["flute"] },
+  };
+  const answers = { a: answer([["flute", "text"]]) };
+  expect(scoreModel(answers, changed, "instrument")).toMatchObject({
+    right: 0,
+    wrong: 1,
+    missing: 0,
+  });
+});
+
+test("a broad tag is not missing when a specific one was given", () => {
+  const broad = {
+    a: { verdicts: { "guitar-family": "right" as const }, missing: ["keys"] },
+  };
+  const answers = {
+    a: answer([
+      ["electric-guitar", "text"],
+      ["piano", "text"],
+    ]),
+  };
+  expect(scoreModel(answers, broad, "instrument").missing).toBe(0);
+});
+
+test("a video without an answer from the model is not scored", () => {
+  expect(scoreModel({}, review, "instrument")).toEqual({
+    right: 0,
+    wrong: 0,
+    missing: 0,
+    onlyFromImages: 0,
+  });
+});
+
+test("writes the number of answers, then one line for each facet", () => {
+  const two = { ...review, b: { verdicts: {}, missing: ["flute"] } };
+  const answers = {
+    a: answer([
+      ["jazz", "text"],
+      ["cello", "text"],
+      ["piano", "text"],
+      ["drums", "text"],
+    ]),
+  };
+  expect(formatScores({ m: answers }, two)).toEqual([
+    "m: answers for 1 of 2 reviewed concerts",
+    "m genre: 100.0% right (1 of 1), 0 missing, 0 right only from images",
+    "m instrument: 66.7% right (2 of 3), 1 missing, 0 right only from images",
   ]);
 });
 
