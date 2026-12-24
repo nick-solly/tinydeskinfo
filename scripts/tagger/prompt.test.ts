@@ -26,3 +26,23 @@ test("lists the vocabulary in the instructions", () => {
   expect(system).toContain("- latin: salsa, cumbia,");
   expect(system).toContain("- drums\n");
 });
+
+test("says when there are no images", () => {
+  const none = JSON.stringify(
+    buildParams("claude-haiku-5-5", video, null, []).messages[0]?.content,
+  );
+  expect(none).toContain("Images: none");
+
+  const withImage = JSON.stringify(
+    buildParams("claude-haiku-5-5", video, null, [
+      { name: "thumbnail", base64: "AAAA" },
+    ]).messages[0]?.content,
+  );
+  expect(withImage).not.toContain("Images: none");
+});
+
+test("asks for a low effort answer in a JSON schema format", () => {
+  const { output_config } = buildParams("claude-haiku-5-5", video, null, []);
+  expect(output_config?.effort).toBe("low");
+  expect(output_config?.format?.type).toBe("json_schema");
+});
