@@ -1,0 +1,277 @@
+import { eq } from "drizzle-orm";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
+
+import { concerts, concertTags, videos } from "../../src/server/db/schema.ts";
+import type { Answer } from "./answer.ts";
+import type { ModelReply, ModelRequest } from "./model.ts";
+import { fromKey } from "./requests.ts";
+import { runTagger, type RunOptions } from "./run.ts";
+import { isLocalDatabase } from "./safety.ts";
+import { connect, deleteImageTags, saveCorrection } from "./store.ts";
+
+// Never DATABASE_URL: on a developer's computer that is the production database.
+const url = process.env.TEST_DATABASE_URL;
+if (url && !isLocalDatabase(url)) {
+  throw new Error("TEST_DATABASE_URL must be a local database");
+}
+
+const OPTIONS: RunOptions = {
+  model: "claude-haiku-5-5",
+  write: true,
+  all: false,
+  scheduled: false,
+};
+
+const ANSWER: Answer = {
+  type: "desk",
+  artist_name: null,
+  performed_on: null,
+  group_size: "small",
+  instruments_complete: true,
+  tags: [
+    { tag: "cello", source: "text", evidence: "a cello" },
+    { tag: "drums", source: "image", evidence: "still 1" },
+  ],
+};
+
+describe.skipIf(!url)("tagger with a database", () => {
+  let connection: ReturnType<typeof connect>;
+  let asked: string[];
+  let pending: ModelReply[];
+  let brokenImages: string | null;
+  let beforeReply: () => Promise<unknown>;
+
+  beforeAll(async () => {
+    connection = connect(url!);
+    await migrate(connection.db, { migrationsFolder: "drizzle" });
+  });
+  afterAll(() => connection.close());
+  beforeEach(async () => {
+    asked = [];
+    pending = [];
+    brokenImages = null;
+    beforeReply = async () => undefined;
+    // eslint-disable-next-line drizzle/enforce-delete-with-where -- local test database
+    await connection.db.delete(videos);
+  });
+
+  function addVideo(id: string, title: string, values = {}) {
+    return connection.db.insert(videos).values({
+      id,
+      title,
+      duration: 900,
+      publishedAt: new Date("2025-01-02T12:00:00Z"),
+      ...values,
+    });
+  }
+
+  function run(
+    answers: Record<string, Partial<Answer> | "fail">,
+    options: Partial<RunOptions> = {},
+  ) {
+    async function* ask(_count: number, requests: AsyncIterable<ModelRequest>) {
+      for await (const { key } of requests) {
+        const { videoId } = fromKey(key);
+        asked.push(videoId);
+        await beforeReply();
+        const answer = answers[videoId];
+        if (answer === "fail") {
+          yield { key, error: "overloaded" };
+          continue;
+        }
+        const text = JSON.stringify({ ...ANSWER, ...answer });
+        yield {
+          key,
+          message: {
+            stop_reason: "end_turn",
+            content: [{ type: "text", text }],
+          },
+        } as ModelReply;
+      }
+    }
+    return runTagger(
+      {
+        db: connection.db,
+        fetchImages: async (videoId) => {
+          if (videoId === brokenImages) throw new Error("no images");
+          return [];
+        },
+        collectPending: async function* () {
+          yield* pending;
+        },
+        ask,
+      },
+      { ...OPTIONS, ...options },
+    );
+  }
+
+  const loadConcert = async (id: string) =>
+    (
+      await connection.db
+        .select()
+        .from(concerts)
+        .where(eq(concerts.videoId, id))
+    )[0];
+  const loadTags = async (id: string) =>
+    (
+      await connection.db
+        .select()
+        .from(concertTags)
+        .where(eq(concertTags.videoId, id))
+    )
+      .map(({ tag, source, status }) => `${tag}/${source}/${status}`)
+      .sort();
+
+  test("saves the type, artist and tags, and tags a video only once", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    expect(await loadConcert("video-00001")).toMatchObject({
+      type: "desk",
+      typeSource: "rule",
+      artistName: "Olivia Dean",
+      groupSize: "small",
+    });
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+    ]);
+
+    await run({});
+    expect(asked).toEqual(["video-00001"]);
+  });
+
+  test("tags a video again when its description changes", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    await connection.db
+      .update(videos)
+      .set({ description: "New" })
+      .where(eq(videos.id, "video-00001"));
+    await run({ "video-00001": { tags: [] } });
+    expect(asked).toHaveLength(2);
+    expect(await loadTags("video-00001")).toEqual([]);
+  });
+
+  test("a later run keeps corrections and rejected tags", async () => {
+    await addVideo("video-00001", "Moby: Tiny Desk Concert", { duration: 225 });
+    await run({ "video-00001": { type: "clip" } });
+    await saveCorrection(connection.db, "video-00001", {
+      fields: { type: "desk", groupSize: "duo" },
+      accept: ["piano"],
+      reject: ["drums"],
+    });
+    await run({ "video-00001": { type: "clip" } }, { all: true });
+    expect(await loadConcert("video-00001")).toMatchObject({
+      type: "desk",
+      typeSource: "manual",
+      groupSize: "duo",
+      artistName: "Moby",
+    });
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+      "drums/manual/rejected",
+      "piano/manual/accepted",
+    ]);
+  });
+
+  test("does not ask the model about talk shows or videos without tiny desk in the title", async () => {
+    await addVideo(
+      "video-00001",
+      "Tiny Desk Contest Top Shelf 2026: Episode 5",
+    );
+    await addVideo("video-00002", "Tom Brosseau: Tiny House Concert", {
+      description: "Like a Tiny Desk concert",
+    });
+    const { report } = await run({});
+    expect(asked).toEqual([]);
+    expect((await loadConcert("video-00001"))?.type).toBe("talk");
+    expect(await loadConcert("video-00002")).toBeUndefined();
+    expect(report).toContain("video-00002 Tom Brosseau");
+  });
+
+  test("tries a failed video once more, reports it, and leaves it for the next run", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    const { ok, report } = await run({ "video-00001": "fail" });
+    expect(asked).toHaveLength(2);
+    expect(ok).toBe(false);
+    expect(report).toContain("overloaded");
+    expect(await loadConcert("video-00001")).toBeUndefined();
+  });
+
+  test("a failed image download stops only that video", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await addVideo("video-00002", "Laura Mvula: Tiny Desk Concert");
+    brokenImages = "video-00001";
+    const { report } = await run({});
+    expect(asked).toEqual(["video-00002"]);
+    expect(await loadConcert("video-00001")).toBeUndefined();
+    expect(await loadConcert("video-00002")).toBeDefined();
+    expect(report).toContain("no images");
+  });
+
+  test("asks again when a reply from an interrupted run is an error", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    pending = [{ key: "video-00001_hash", error: "expired" }];
+    await run({ "video-00001": { tags: [] } });
+    expect(asked).toHaveLength(2);
+    expect(await loadTags("video-00001")).toEqual([]);
+  });
+
+  test("a database error stops the run, so that a batch is not lost", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    beforeReply = () =>
+      connection.db.delete(videos).where(eq(videos.id, "video-00001"));
+    await expect(run({})).rejects.toThrow();
+    expect(asked).toHaveLength(1);
+  });
+
+  test("a dry run asks and saves nothing", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    const { report } = await run({}, { write: false });
+    expect(asked).toEqual([]);
+    expect(report).toContain("1 need claude-haiku-5-5");
+    expect(await loadConcert("video-00001")).toBeUndefined();
+  });
+
+  test("a scheduled run stops when refresh has stopped", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert", {
+      updatedAt: new Date("2025-01-02T12:00:00Z"),
+    });
+    await expect(run({}, { scheduled: true })).rejects.toThrow("refresh");
+  });
+
+  test("a scheduled run stops when there is too much work", async () => {
+    for (let i = 10; i < 31; i++) {
+      await addVideo(`video-000${i}`, "Artist: Tiny Desk Concert", {
+        updatedAt: new Date(),
+      });
+    }
+    await expect(run({}, { scheduled: true })).rejects.toThrow("21 videos");
+    expect(asked).toEqual([]);
+  });
+
+  test("deleting a video deletes its concert and tags", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    await connection.db.delete(videos).where(eq(videos.id, "video-00001"));
+    expect(await loadConcert("video-00001")).toBeUndefined();
+    expect(await loadTags("video-00001")).toEqual([]);
+  });
+
+  test("image tags can be deleted alone", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    await deleteImageTags(connection.db);
+    expect(await loadTags("video-00001")).toEqual(["cello/text/accepted"]);
+  });
+});
