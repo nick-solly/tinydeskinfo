@@ -1,0 +1,66 @@
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { text } from "node:stream/consumers";
+
+import { TAGS } from "../../src/lib/vocabulary.ts";
+import { readJson, writeJson } from "./files.ts";
+import type { Review } from "./score.ts";
+import type { Candidate } from "./store.ts";
+import type { TrialAnswers } from "./trial.ts";
+
+const REVIEW_FILE = "review.json";
+const PORT = 4321;
+
+export function toReviewVideos(
+  sample: Candidate[],
+  answers: Record<string, TrialAnswers>,
+) {
+  return sample.map(({ video }) => {
+    // The page shows the tags of all models together, without the model names.
+    const evidence = new Map<string, Set<string>>();
+    for (const modelAnswers of Object.values(answers)) {
+      for (const tag of modelAnswers[video.id]?.tags ?? []) {
+        const lines = evidence.get(tag.tag) ?? new Set();
+        evidence.set(tag.tag, lines.add(`${tag.source}: ${tag.evidence}`));
+      }
+    }
+    return {
+      id: video.id,
+      title: video.title,
+      description: video.description,
+      tags: [...evidence]
+        .map(([id, lines]) => ({ id, evidence: [...lines].sort() }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    };
+  });
+}
+
+/** Serves the review page on this computer only. Every click is saved. */
+export function serveReview(
+  sample: Candidate[],
+  answers: Record<string, TrialAnswers>,
+) {
+  const videos = toReviewVideos(sample, answers);
+  const server = createServer((request, response) => {
+    void (async () => {
+      if (request.url === "/data") {
+        const review = readJson<Review>(REVIEW_FILE) ?? {};
+        response.setHeader("Content-Type", "application/json");
+        response.end(JSON.stringify({ videos, vocabulary: TAGS, review }));
+      } else if (request.url === "/save" && request.method === "POST") {
+        writeJson(REVIEW_FILE, JSON.parse(await text(request)));
+        response.end();
+      } else {
+        response.setHeader("Content-Type", "text/html; charset=utf-8");
+        response.end(readFileSync(new URL("review.html", import.meta.url)));
+      }
+    })().catch((error) => {
+      console.error(error);
+      response.writeHead(500).end();
+    });
+  });
+  server.listen(PORT, "127.0.0.1", () => {
+    console.log(`Review the tags at http://localhost:${PORT}`);
+    console.log("Answers go to .tagger/review.json. Press Ctrl+C to stop.");
+  });
+}
