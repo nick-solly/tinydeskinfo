@@ -44,6 +44,10 @@ export function readAnswer(
   }
   const text = message.content.filter((block) => block.type === "text").at(-1);
   if (!text) throw new Error("The answer has no text");
+  // Postgres cannot store the null character, so the escaped form is refused before parsing.
+  if (text.text.includes("\\u0000")) {
+    throw new Error("The answer contains a null character");
+  }
   const answer = AnswerSchema.parse(JSON.parse(text.text));
 
   const type = knownType ?? answer.type;
