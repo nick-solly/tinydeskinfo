@@ -73,3 +73,68 @@ test.each(["refusal", "max_tokens", "schema_enforcement_failed"])(
     expect(() => readAnswer(message({}, reason), "desk")).toThrow(reason);
   },
 );
+
+test("drops a genre that has only image evidence, before counting genres", () => {
+  expect(
+    readAnswer(message({ tags: [tag("hip-hop", "image")] }), "desk").tags,
+  ).toEqual([]);
+  expect(
+    readAnswer(message({ tags: [tag("hip-hop", "text")] }), "desk").tags,
+  ).toEqual([tag("hip-hop")]);
+  const tags = [
+    tag("punk"),
+    tag("salsa"),
+    tag("jazz"),
+    tag("hip-hop", "image"),
+  ];
+  expect(readAnswer(message({ tags }), "desk").tags).toHaveLength(3);
+});
+
+test("a text tag keeps its broad tag, an image tag does not", () => {
+  const textBroad = [tag("guitar-family"), tag("electric-guitar", "image")];
+  expect(readAnswer(message({ tags: textBroad }), "desk").tags).toEqual(
+    textBroad,
+  );
+
+  const bothImage = [
+    tag("guitar-family", "image"),
+    tag("electric-guitar", "image"),
+  ];
+  expect(readAnswer(message({ tags: bothImage }), "desk").tags).toEqual([
+    tag("electric-guitar", "image"),
+  ]);
+
+  const imageBroad = [tag("guitar-family", "image"), tag("electric-guitar")];
+  expect(readAnswer(message({ tags: imageBroad }), "desk").tags).toEqual([
+    tag("electric-guitar"),
+  ]);
+});
+
+test("accepts only a real day from 2008 to today as a concert date", () => {
+  for (const performed_on of ["2011-02-31", "0000-01-01", "2111-11-26"]) {
+    expect(
+      readAnswer(message({ performed_on }), "archive").performed_on,
+    ).toBeNull();
+  }
+});
+
+test("trims the artist name, and an empty name is null", () => {
+  expect(
+    readAnswer(message({ artist_name: "  Tom Tom Club " }), "desk").artist_name,
+  ).toBe("Tom Tom Club");
+  expect(
+    readAnswer(message({ artist_name: "   " }), "desk").artist_name,
+  ).toBeNull();
+});
+
+test("instruments are complete only when an instrument tag is kept", () => {
+  expect(
+    readAnswer(message({ instruments_complete: true, tags: [] }), "desk")
+      .instruments_complete,
+  ).toBe(false);
+  const tags = [tag("accordion", "image")];
+  expect(
+    readAnswer(message({ instruments_complete: true, tags }), "desk")
+      .instruments_complete,
+  ).toBe(true);
+});

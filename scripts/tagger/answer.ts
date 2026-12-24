@@ -62,35 +62,57 @@ export function readAnswer(
   return {
     ...answer,
     type: type as Answer["type"],
+    artist_name: (answer.artist_name?.trim() ?? "") || null,
     performed_on:
       type === "archive" && isDate(answer.performed_on)
         ? answer.performed_on
         : null,
+    instruments_complete:
+      answer.instruments_complete &&
+      tags.some(({ tag }) => findTag(tag)!.facet === "instrument"),
     tags,
   };
 }
 
-/** One row per tag and source, without a broad tag when one of its specific tags is present. */
+/**
+ * One row per tag and source. Genres need text evidence, so image genres are dropped.
+ * A broad tag is removed when one of its specific tags is present with text evidence,
+ * or when both are from the image. Image tags can be deleted later, so an image tag
+ * must not remove a broad tag that has text evidence.
+ */
 function cleanTags(tags: AnswerTag[]): AnswerTag[] {
   const unique = new Map(
-    tags.map((tag) => [
-      `${tag.tag}/${tag.source}`,
-      { ...tag, evidence: tag.evidence.slice(0, 200) },
-    ]),
-  );
-  const broadOfSpecific = new Set(
     tags
-      .map(({ tag }) => findTag(tag)!)
-      .filter((tag) => tag.broad !== tag.id)
-      .map((tag) => tag.broad),
+      .filter(
+        ({ tag, source }) =>
+          source === "text" || findTag(tag)!.facet !== "genre",
+      )
+      .map((tag) => [
+        `${tag.tag}/${tag.source}`,
+        { ...tag, evidence: tag.evidence.slice(0, 200) },
+      ]),
   );
-  return [...unique.values()].filter(({ tag }) => !broadOfSpecific.has(tag));
+  const kept = [...unique.values()];
+  const specific = kept.filter(({ tag }) => findTag(tag)!.broad !== tag);
+  return kept.filter(({ tag, source }) => {
+    if (findTag(tag)!.broad !== tag) return true;
+    return !specific.some(
+      (child) =>
+        findTag(child.tag)!.broad === tag &&
+        (child.source === "text" || source === "image"),
+    );
+  });
 }
 
+/** A real calendar day from 2008-01-01 (the first Tiny Desk year) up to today. */
 function isDate(value: string | null) {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(value);
+  const today = new Date().toISOString().slice(0, 10);
   return (
-    value !== null &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    !Number.isNaN(Date.parse(value))
+    !Number.isNaN(time) &&
+    new Date(time).toISOString().slice(0, 10) === value &&
+    value >= "2008-01-01" &&
+    value <= today
   );
 }
