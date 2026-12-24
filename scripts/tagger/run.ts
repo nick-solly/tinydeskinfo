@@ -85,11 +85,10 @@ export async function runTagger(
 
   const candidates = await loadCandidates(db);
   const work = candidates.filter(
-    ({ video, concert }) =>
-      !saved.has(video.id) &&
-      (options.all ||
-        failures.has(video.id) ||
-        concert?.inputHash !== inputHash(video)),
+    (candidate) =>
+      failures.has(candidate.video.id) ||
+      candidate.concert?.inputHash !== inputHash(candidate) ||
+      (options.all && !saved.has(candidate.video.id)),
   );
   const needsModel = (candidate: Candidate) => {
     const type = decidedType(candidate);
@@ -119,7 +118,7 @@ export async function runTagger(
 
   for (const candidate of rulesOnly) {
     await saveConcert(db, candidate, {
-      inputHash: inputHash(candidate.video),
+      inputHash: inputHash(candidate),
       model: null,
       answer: null,
     });

@@ -9,7 +9,7 @@ const VIDEOS_AT_ONCE = 8;
 
 /** The key holds the video id and the hash of the input that the model saw. */
 export function toKey(candidate: Candidate) {
-  return `${candidate.video.id}_${inputHash(candidate.video)}`;
+  return `${candidate.video.id}_${inputHash(candidate)}`;
 }
 
 export function fromKey(key: string) {

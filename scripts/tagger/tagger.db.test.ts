@@ -336,7 +336,7 @@ describe.skipIf(!url)("tagger with a database", () => {
     expect(await loadConcert("video-00001")).toBeDefined();
   });
 
-  test("tags again when a reply from an interrupted run saw an old description", async () => {
+  test("asks again in the same run when a collected reply saw an old description", async () => {
     await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
     pending = [reply(await storedKey())];
     await connection.db
@@ -344,12 +344,46 @@ describe.skipIf(!url)("tagger with a database", () => {
       .set({ description: "New" })
       .where(eq(videos.id, "video-00001"));
     await run({});
-    expect(asked).toEqual([]);
-    expect(await loadConcert("video-00001")).toBeDefined();
+    expect(asked).toEqual(["video-00001"]);
 
     pending = [];
     await run({});
-    expect(asked).toEqual(["video-00001"]);
+    expect(asked).toHaveLength(1);
+  });
+
+  test("asks again when a collected reply is older than a type correction", async () => {
+    await addVideo("video-00001", "Moby: Tiny Desk Concert", { duration: 225 });
+    await run({ "video-00001": { type: "clip" } });
+    const key = await storedKey();
+    await correctType("video-00001");
+    pending = [reply(key, { type: "clip", tags: [] })];
+    await run({});
+    expect(asked).toHaveLength(2);
+    expect((await loadConcert("video-00001"))?.artistName).toBe("Moby");
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+    ]);
+
+    pending = [];
+    await run({});
+    expect(asked).toHaveLength(2);
+  });
+
+  test("keeps the type from a title rule when the model gives a hidden type and no tags", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    const { ok, report } = await run({
+      "video-00001": { type: "compilation", tags: [] },
+    });
+    expect(ok).toBe(true);
+    expect(report).toContain("0 failed");
+    expect(reportSection(report, "Concerts without a genre")).toContain(
+      "Olivia Dean",
+    );
+    expect((await loadConcert("video-00001"))?.type).toBe("desk");
+
+    await run({});
+    expect(asked).toHaveLength(1);
   });
 
   test("saves the name of the model that gave the reply", async () => {
