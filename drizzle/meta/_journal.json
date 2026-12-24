@@ -43,6 +43,13 @@
       "when": 1731258467711,
       "tag": "0005_crazy_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798152938571,
+      "tag": "0006_concert_tags",
+      "breakpoints": true
     }
   ]
 }
