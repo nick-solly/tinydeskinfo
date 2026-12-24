@@ -39,6 +39,7 @@ test.each([
   ["Tiny Desk Meets SXSW: Maxo Kream", 1042],
   ["Tiny Desk Contest Family Hour", 4689],
   ["Larry June Tiny Desk Merch Capsule", 17],
+  ["Announcing Tiny Desk Korea", 30],
 ])("%s needs the model", (title, duration) => {
   expect(typeFromTitle(title, duration)).toBeNull();
 });
