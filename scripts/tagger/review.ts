@@ -4,7 +4,7 @@ import { text } from "node:stream/consumers";
 
 import { TAGS } from "../../src/lib/vocabulary.ts";
 import { readJson, writeJson } from "./files.ts";
-import type { Review } from "./score.ts";
+import type { Review, VideoReview } from "./score.ts";
 import type { Candidate } from "./store.ts";
 import type { TrialAnswers } from "./trial.ts";
 
@@ -35,20 +35,40 @@ export function toReviewVideos(
   });
 }
 
-/** Serves the review page on this computer only. Every click is saved. */
-export function serveReview(
+export function createReviewServer(
   sample: Candidate[],
   answers: Record<string, TrialAnswers>,
 ) {
   const videos = toReviewVideos(sample, answers);
-  const server = createServer((request, response) => {
+  const ids = new Set(videos.map(({ id }) => id));
+  return createServer((request, response) => {
     void (async () => {
-      if (request.url === "/data") {
+      // Any website that is open in the browser can send requests to this computer. The Host
+      // check stops a domain name that points here, and the Origin check stops a foreign save.
+      const host = request.headers.host ?? "";
+      const save = request.url === "/save" && request.method === "POST";
+      if (
+        !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+        (save && request.headers.origin !== `http://${host}`)
+      ) {
+        response.writeHead(403).end();
+      } else if (request.url === "/data") {
         const review = readJson<Review>(REVIEW_FILE) ?? {};
         response.setHeader("Content-Type", "application/json");
+        response.setHeader("Cache-Control", "no-store");
         response.end(JSON.stringify({ videos, vocabulary: TAGS, review }));
-      } else if (request.url === "/save" && request.method === "POST") {
-        writeJson(REVIEW_FILE, JSON.parse(await text(request)));
+      } else if (save) {
+        const { id, answer } = JSON.parse(await text(request)) as {
+          id: string;
+          answer: VideoReview;
+        };
+        if (!ids.has(id)) {
+          response.writeHead(400).end();
+          return;
+        }
+        // Only this video is replaced, so an old browser tab cannot undo the others.
+        const review = readJson<Review>(REVIEW_FILE) ?? {};
+        writeJson(REVIEW_FILE, { ...review, [id]: answer });
         response.end();
       } else {
         response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -59,7 +79,14 @@ export function serveReview(
       response.writeHead(500).end();
     });
   });
-  server.listen(PORT, "127.0.0.1", () => {
+}
+
+/** Serves the review page on this computer only. Every click is saved. */
+export function serveReview(
+  sample: Candidate[],
+  answers: Record<string, TrialAnswers>,
+) {
+  createReviewServer(sample, answers).listen(PORT, "127.0.0.1", () => {
     console.log(`Review the tags at http://localhost:${PORT}`);
     console.log("Answers go to .tagger/review.json. Press Ctrl+C to stop.");
   });
