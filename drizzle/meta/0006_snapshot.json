@@ -1,5 +1,5 @@
 {
-  "id": "b7c38a6c-2b60-4579-952c-bd0c3310f902",
+  "id": "d34ca845-531d-4270-8997-c8eec7670251",
   "prevId": "7480b3cd-07c1-4be7-bbb2-4cf57a5106ff",
   "version": "7",
   "dialect": "postgresql",
@@ -42,8 +42,8 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "tinydeskinfo_concert_tag_video_id_tinydeskinfo_concert_video_id_fk": {
-          "name": "tinydeskinfo_concert_tag_video_id_tinydeskinfo_concert_video_id_fk",
+        "tinydeskinfo_concert_tag_video_id_fk": {
+          "name": "tinydeskinfo_concert_tag_video_id_fk",
           "tableFrom": "tinydeskinfo_concert_tag",
           "tableTo": "tinydeskinfo_concert",
           "columnsFrom": ["video_id"],
