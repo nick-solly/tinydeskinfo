@@ -14,8 +14,8 @@ export type VideoRow = {
 
 export const VIDEOS_CACHE_TAG = "videos";
 
-export const getVideos = unstable_cache(
-  async (): Promise<VideoRow[]> => {
+const getCachedVideos = unstable_cache(
+  async () => {
     console.log("Fetching videos from DB");
     return db.query.videos.findMany({
       columns: {
@@ -33,3 +33,12 @@ export const getVideos = unstable_cache(
   ["videos"],
   { tags: [VIDEOS_CACHE_TAG] },
 );
+
+export async function getVideos(): Promise<VideoRow[]> {
+  const rows = await getCachedVideos();
+  // unstable_cache stores JSON, so on a cache hit publishedAt is a string, whatever its type says.
+  return rows.map((row) => ({
+    ...row,
+    publishedAt: new Date(row.publishedAt),
+  }));
+}
