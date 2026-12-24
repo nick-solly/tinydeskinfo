@@ -138,6 +138,20 @@ export async function saveConcert(
   });
 }
 
+/** A correction changes only a concert that a run or an import has saved. */
+export async function requireConcert(
+  db: Pick<Database, "select">,
+  videoId: string,
+) {
+  const [concert] = await db
+    .select({ manualFields: concerts.manualFields })
+    .from(concerts)
+    .where(eq(concerts.videoId, videoId))
+    .for("update");
+  if (!concert) throw new Error(`${videoId} has no concert row`);
+  return concert;
+}
+
 type ManualFields = Partial<
   Pick<Concert, "type" | "artistName" | "groupSize" | "performedOn">
 >;
@@ -150,12 +164,7 @@ export async function saveCorrection(
 ) {
   const { fields, accept, reject } = correction;
   await db.transaction(async (tx) => {
-    const [concert] = await tx
-      .select({ manualFields: concerts.manualFields })
-      .from(concerts)
-      .where(eq(concerts.videoId, videoId))
-      .for("update");
-    if (!concert) throw new Error(`${videoId} has no concert row`);
+    const concert = await requireConcert(tx, videoId);
 
     const names = Object.keys(fields);
     if (names.length > 0) {

@@ -11,14 +11,17 @@ import {
 
 import { concerts, concertTags, videos } from "../../src/server/db/schema.ts";
 import type { Answer } from "./answer.ts";
+import { importReview } from "./importReview.ts";
 import type { ModelReply, ModelRequest } from "./model.ts";
 import { fromKey, toKey } from "./requests.ts";
 import { runTagger, type RunOptions } from "./run.ts";
 import { isLocalDatabase } from "./safety.ts";
+import type { Review } from "./score.ts";
 import {
   connect,
   deleteImageTags,
   loadCandidates,
+  requireConcert,
   saveCorrection,
 } from "./store.ts";
 
@@ -443,5 +446,115 @@ describe.skipIf(!url)("tagger with a database", () => {
     await run({});
     await deleteImageTags(connection.db);
     expect(await loadTags("video-00001")).toEqual(["cello/text/accepted"]);
+  });
+
+  test("a correction needs a concert row", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await expect(requireConcert(connection.db, "video-00001")).rejects.toThrow(
+      "video-00001 has no concert row",
+    );
+    await run({});
+    await expect(
+      requireConcert(connection.db, "video-00001"),
+    ).resolves.toBeDefined();
+  });
+
+  describe("importReview", () => {
+    const ID = "video-00001";
+    const REVIEW: Review = {
+      [ID]: {
+        verdicts: { cello: "right", drums: "wrong" },
+        missing: ["piano"],
+      },
+    };
+    const TAGS_AFTER_IMPORT = [
+      "cello/manual/accepted",
+      "cello/text/accepted",
+      "drums/image/accepted",
+      "drums/manual/rejected",
+      "piano/manual/accepted",
+    ];
+    const importTrial = async (
+      review = REVIEW,
+      answers: Record<string, Answer> = { [ID]: ANSWER },
+    ) =>
+      importReview(
+        connection.db,
+        await loadCandidates(connection.db),
+        { "claude-haiku-5-5": answers },
+        review,
+      );
+    beforeEach(async () => {
+      await addVideo(ID, "Olivia Dean: Tiny Desk Concert");
+    });
+
+    test("saves a new concert from the trial answer, and the next run tags it again", async () => {
+      expect(await importTrial()).toMatchObject({
+        videos: 1,
+        right: 2,
+        wrong: 1,
+        noAnswer: [],
+      });
+      expect(await loadConcert(ID)).toMatchObject({
+        type: "desk",
+        groupSize: "small",
+        inputHash: "",
+      });
+      expect(await loadTags(ID)).toEqual(TAGS_AFTER_IMPORT);
+
+      await run({});
+      expect(asked).toEqual([ID]);
+      expect(await loadTags(ID)).toEqual(TAGS_AFTER_IMPORT);
+    });
+
+    test("keeps the fields of a concert and adds the manual tags", async () => {
+      await run({});
+      const before = await loadConcert(ID);
+      await importTrial(REVIEW, {
+        [ID]: { ...ANSWER, group_size: "large", tags: [] },
+      });
+      expect(await loadConcert(ID)).toEqual(before);
+      expect(await loadTags(ID)).toEqual(TAGS_AFTER_IMPORT);
+    });
+
+    test("skips and reports a video without a trial answer", async () => {
+      expect(await importTrial(REVIEW, {})).toMatchObject({
+        videos: 0,
+        right: 0,
+        wrong: 0,
+        noAnswer: [ID],
+      });
+      expect(await loadConcert(ID)).toBeUndefined();
+    });
+
+    test("counts a reviewed video that is not in the sample", async () => {
+      expect(await importTrial({ "video-00009": REVIEW[ID]! })).toMatchObject({
+        videos: 0,
+        notInSample: ["video-00009"],
+      });
+    });
+
+    test("gives the same rows when it runs twice", async () => {
+      await importTrial();
+      const concert = await loadConcert(ID);
+      await importTrial();
+      expect(await loadConcert(ID)).toEqual(concert);
+      expect(await loadTags(ID)).toEqual(TAGS_AFTER_IMPORT);
+    });
+
+    test("ignores a tag that is not in the vocabulary any more", async () => {
+      expect(
+        await importTrial({
+          [ID]: {
+            verdicts: { "gone-right": "right", "gone-wrong": "wrong" },
+            missing: ["gone-missing"],
+          },
+        }),
+      ).toMatchObject({ videos: 1, right: 0, wrong: 0 });
+      expect(await loadTags(ID)).toEqual([
+        "cello/text/accepted",
+        "drums/image/accepted",
+      ]);
+    });
   });
 });

@@ -5,7 +5,7 @@ import { parseCommand } from "./args.ts";
 import { estimateCost, TAGGING_MODEL, TRIAL_MODELS } from "./config.ts";
 import { readJson, writeText } from "./files.ts";
 import { fetchImages } from "./images.ts";
-import { importReview } from "./importReview.ts";
+import { importReview, planImport } from "./importReview.ts";
 import { askModel, collectBatches } from "./model.ts";
 import { serveReview } from "./review.ts";
 import { runTagger } from "./run.ts";
@@ -16,6 +16,7 @@ import {
   countImageTags,
   deleteImageTags,
   loadCandidates,
+  requireConcert,
   saveCorrection,
 } from "./store.ts";
 import { loadTrial, runTrial } from "./trial.ts";
@@ -27,7 +28,8 @@ const HELP = `pnpm tagger <command>
                          continue without --all, or it pays for the saved videos again.
                          Failures from before the stop are then not repeated
       --scheduled        Stop if the data is old or if there is too much work
-  trial                  Tag 50 concerts with each trial model (local files only)
+  trial                  Tag 50 concerts with each trial model (saves local files only).
+                         It costs money at once (less than USD 2) and has no dry run
       --again            Repeat a finished trial
   review                 Open a local page to check the trial
   import-review <file>   Show the scores, and save the review as corrections
@@ -47,14 +49,64 @@ function requireEnv(name: string) {
   return value;
 }
 
+function messageOf(error: unknown) {
+  if (!(error instanceof Error)) return String(error);
+  // A refused connection to localhost has a code but no message.
+  const { code } = error as NodeJS.ErrnoException;
+  return [error.message, code, error.name].find(Boolean)!;
+}
+
+/** The message of the error and of each cause, without the connection string. */
+function describeError(error: unknown) {
+  const lines: string[] = [];
+  const seen = new Set<unknown>();
+  let item = error;
+  while (item && !seen.has(item)) {
+    seen.add(item);
+    lines.push(messageOf(item));
+    item = item instanceof Error ? item.cause : undefined;
+  }
+  const text = lines.join("\n");
+  const url = process.env.DATABASE_URL;
+  return url ? text.replaceAll(url, "DATABASE_URL") : text;
+}
+
 async function updateSite() {
-  const response = await fetch(requireEnv("REVALIDATE_URL"), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${requireEnv("REVALIDATE_SECRET")}` },
-  });
-  if (!response.ok) {
+  const url = requireEnv("REVALIDATE_URL");
+  const secret = requireEnv("REVALIDATE_SECRET");
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+    if (!response.ok) {
+      throw new Error(`/api/revalidate returned ${response.status}`);
+    }
+  } catch (error) {
+    // A network failure of fetch gives its reason in the cause.
+    const reason = messageOf((error as Error).cause ?? error);
     throw new Error(
-      `The data is saved, but /api/revalidate returned ${response.status}`,
+      `The data is saved, but the site was not updated: ${reason}. Run the command again, or wait for the next hourly refresh.`,
+    );
+  }
+}
+
+function reportImport(
+  plan: ReturnType<typeof planImport>,
+  action: "Would save" | "Saved",
+) {
+  console.log(
+    `${action} ${plan.videos} videos: ${plan.right} right tags, ${plan.wrong} wrong tags.`,
+  );
+  const { noAnswer, notInSample } = plan;
+  if (notInSample.length) {
+    console.log(
+      `Skipped ${notInSample.length} videos that are not in the trial sample: ${notInSample.join(", ")}`,
+    );
+  }
+  if (noAnswer.length) {
+    console.log(
+      `Skipped ${noAnswer.length} videos without a trial answer from ${TAGGING_MODEL}: ${noAnswer.join(", ")}\nImport the review again after the full run.`,
     );
   }
 }
@@ -132,17 +184,20 @@ async function main() {
         const { sample, answers } = loadTrial(await loadCandidates(db));
         console.log(formatScores(answers, review).join("\n"));
         if (!write) {
+          reportImport(planImport(sample, answers, review), "Would save");
           console.log("Dry run. Add --write to save the corrections.");
           return;
         }
         const saved = await importReview(db, sample, answers, review);
-        console.log(`Saved corrections for ${saved} videos`);
+        reportImport(saved, "Saved");
+        if (saved.noAnswer.length) process.exitCode = 1;
         break;
       }
       case "correct": {
         const { videoId, correction } = args;
         console.log(videoId, correction);
         if (!write) {
+          await requireConcert(db, videoId);
           console.log("Dry run. Add --write to save.");
           return;
         }
@@ -169,6 +224,6 @@ async function main() {
 }
 
 await main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(describeError(error));
   process.exitCode = 1;
 });
