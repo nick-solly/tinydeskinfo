@@ -24,6 +24,9 @@ next-env.d.ts
 # production
 /build
 
+# local files of the tagger
+/.tagger/
+
 # session handoff notes and implementation plans
 /docs/handoffs/
 /docs/moai/
