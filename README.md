@@ -33,9 +33,40 @@ Both connections use the same production database. `pnpm db:push`, `pnpm db:migr
 - Before each commit, ESLint and Prettier fix the staged files.
 - Before each push, TypeScript checks the whole project.
 
-GitHub Actions runs lint, typecheck, formatting and a production build on every pull request and
+GitHub Actions runs lint, typecheck, formatting, tests and a production build on every pull request and
 every push to `main`. The build uses an empty Postgres database inside the workflow, never the
 production one.
+
+### Tests
+
+`pnpm test` runs the tests. The database tests need an empty local Postgres, and are skipped without
+one:
+
+```powershell
+docker run -d --rm --name tinydesk-test -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:15
+$env:TEST_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:55432/postgres"
+pnpm test
+```
+
+These tests delete all rows in that database. They refuse a database that is not local.
+
+### Tagger
+
+`pnpm tagger` decides which videos are concerts, and tags them with genres and instruments from
+`src/lib/vocabulary.ts`. Run it without arguments to see the commands.
+
+- Each command first prints the database that it uses.
+- Commands that change the database do a dry run unless you add `--write`. The production database
+  also needs `--production`, and a local database refuses it.
+- `trial` has no dry run. It costs money at once (less than USD 2).
+- If the id of a video starts with "-", put it last, after `--`:
+  `pnpm tagger correct --type clip --write -- -WJYjDu-33Y`
+- After you correct the type of a video, the next run tags it again.
+- If `import-review` skips videos without an answer, import the review again after the full run.
+
+The `refresh` function runs every hour from a pg_cron job in the production database. It deletes
+videos that YouTube has not returned for 30 days, with their tags and corrections. If YouTube returns
+fewer than 90% of the stored videos, it changes nothing.
 
 ### Drizzle Migrations
 
