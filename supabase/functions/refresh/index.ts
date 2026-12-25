@@ -7,8 +7,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import google from "@googleapis/youtube";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { sql, count } from "drizzle-orm";
+import { sql, count, lt } from "drizzle-orm";
 import { videos } from "db/schema.ts";
+import { DELETE_AFTER_DAYS, isListTooShort } from "./limits.ts";
 
 const connectionString = Deno.env.get("DATABASE_URL")!;
 
@@ -125,6 +126,8 @@ Deno.serve(async (req) => {
     return hours * 3600 + minutes * 60 + seconds;
   };
 
+  const refreshedAt = new Date();
+
   const dataForUpsert = videoStats.map((video) => ({
     id: video.id!,
     title: video.snippet?.title!,
@@ -135,12 +138,26 @@ Deno.serve(async (req) => {
     favouriteCount: Number(video.statistics?.favoriteCount || 0),
     commentCount: Number(video.statistics?.commentCount || 0),
     duration: durationToSeconds(video.contentDetails?.duration || "PT0S"),
+    // Shows when YouTube last returned the video. The page and the deletion below use it.
+    updatedAt: refreshedAt,
   }));
 
   console.log("Step 5 - Upsert Data");
 
   const client = postgres(connectionString, { prepare: false });
   const db = drizzle(client);
+
+  const [stored] = await db.select({ count: count() }).from(videos);
+
+  if (isListTooShort(dataForUpsert.length, stored.count)) {
+    const error = `YouTube returned ${dataForUpsert.length} videos, but ${stored.count} are stored. Nothing was changed.`;
+    console.error(error);
+    await client.end();
+    return new Response(JSON.stringify({ error }), {
+      status: 502,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 
   const upsertChunks = chunkArray(dataForUpsert, 1000);
 
@@ -161,11 +178,23 @@ Deno.serve(async (req) => {
           favouriteCount: sql`excluded.favourite_count`,
           commentCount: sql`excluded.comment_count`,
           duration: sql`excluded.duration`,
+          updatedAt: sql`excluded.updated_at`,
         },
       });
   }
 
-  console.log("Step 6 - Revalidate Cache");
+  console.log("Step 6 - Delete Old Videos");
+
+  const oldest = new Date(
+    refreshedAt.getTime() - DELETE_AFTER_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const deleted = await db
+    .delete(videos)
+    .where(lt(videos.updatedAt, oldest))
+    .returning({ id: videos.id });
+  console.log(`       - deleted ${deleted.length} videos`);
+
+  console.log("Step 7 - Revalidate Cache");
 
   const revalidateUrl = Deno.env.get("REVALIDATE_URL");
   const revalidateSecret = Deno.env.get("REVALIDATE_SECRET");
