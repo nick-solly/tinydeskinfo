@@ -4,6 +4,7 @@ import { GeistSans } from "geist/font/sans";
 import { type Metadata } from "next";
 
 import { TRPCReactProvider } from "~/trpc/react";
+import { Footer } from "~/app/_components/Footer";
 import { Logo } from "~/app/_components/Logo";
 
 export const metadata: Metadata = {
@@ -26,6 +27,7 @@ export default function RootLayout({
                 <div>tiny desk concerts</div>
               </h1>
               <div className="container">{children}</div>
+              <Footer />
             </div>
           </main>
         </TRPCReactProvider>
