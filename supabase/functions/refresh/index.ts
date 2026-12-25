@@ -131,10 +131,10 @@ async function refresh(
   const videoStatsResponses = await Promise.all(videoStatsPromises);
   const videoStats = videoStatsResponses
     .map((response) => {
-      if (!response.data.items) {
-        throw new Error("YouTube sent no items for a list of videos");
-      }
-      return response.data.items;
+      if (response.data.items) return response.data.items;
+      // A request with only deleted videos may get no `items`. That must not stop every run.
+      if (response.data.pageInfo?.totalResults === 0) return [];
+      throw new Error("YouTube sent no items for a list of videos");
     })
     .flat()
     // The playlist has only public videos, but a stored id can now be unlisted or private.
