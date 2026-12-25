@@ -85,6 +85,23 @@ test("a waiting batch is collected even when there are old answers", async () =>
   );
 });
 
+test("--again asks every model again", async () => {
+  saveAnswers();
+  await runTrial(client, candidates, true);
+  expect(askModel).toHaveBeenCalledTimes(TRIAL_MODELS.length);
+});
+
+test("old answers are kept when every request failed", async () => {
+  saveAnswers();
+  vi.mocked(askModel).mockImplementation(async function* () {
+    yield { key: `${ID}_hash`, error: "overloaded" };
+  });
+  await runTrial(client, candidates, true);
+  for (const model of TRIAL_MODELS) {
+    expect(files.get(`trial-answers-${model}.json`)).toBe('{"old":{}}');
+  }
+});
+
 test("a new sample with too few concerts is refused", async () => {
   await expect(runTrial(client, candidates, false)).rejects.toThrow(
     "needs 50 concerts, but only 1",
