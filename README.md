@@ -62,7 +62,8 @@ These tests delete all rows in that database. They refuse a database that is not
 - If the id of a video starts with "-", put it last, after `--`:
   `pnpm tagger correct --type clip --write -- -WJYjDu-33Y`
 - After you correct the type of a video, the next run tags it again.
-- If `import-review` skips videos without an answer, import the review again after the full run.
+- If `import-review` skips videos without an answer, import the review again after the full run, and
+  before you correct tags by hand.
 
 The `refresh` function runs every hour from a pg_cron job in the production database. It deletes
 videos that YouTube has not returned for 30 days, with their tags and corrections. If YouTube returns

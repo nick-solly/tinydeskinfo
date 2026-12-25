@@ -153,10 +153,21 @@ test("a failed batch send says it may have been accepted and keeps earlier ids",
   const { client, messages } = fakeClient({ failCreateAt: 2 });
   await expect(
     askModel(client, STATE, 21, requests(21), SMALL_BATCHES).next(),
-  ).rejects.toThrow("may still have been accepted");
+  ).rejects.toThrow(
+    /may still have been accepted.*--all again.*sent before this one: 1, with \d+ of 21 videos/,
+  );
   expect(messages.batches.create).toHaveBeenCalledTimes(2);
   for (const [, options] of messages.batches.create.mock.calls) {
     expect(options).toEqual({ maxRetries: 0 });
   }
+  expect(readJson(STATE)).toEqual(["batch-1"]);
+});
+
+test("results that cannot be read name the file that holds the batch id", async () => {
+  const { client, messages } = fakeClient();
+  messages.batches.results.mockRejectedValueOnce(new Error("No results_url"));
+  await expect(
+    askModel(client, STATE, 21, requests(21)).next(),
+  ).rejects.toThrow(`remove "batch-1" from .tagger/${STATE}`);
   expect(readJson(STATE)).toEqual(["batch-1"]);
 });

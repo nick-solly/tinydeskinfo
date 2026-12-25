@@ -24,9 +24,10 @@ import { loadTrial, runTrial } from "./trial.ts";
 const HELP = `pnpm tagger <command>
 
   run                    Tag new and changed videos
-      --all              Tag every video again. If you stop it while it waits for a batch,
-                         continue without --all, or it pays for the saved videos again.
-                         Failures from before the stop are then not repeated
+      --all              Tag every video again. If you stop it before "All batches are
+                         sent", run --all again. After that line, continue without --all,
+                         or it pays for the saved videos again. Failures from before the
+                         stop are then not repeated
       --scheduled        Stop if the data is old or if there is too much work
   trial                  Tag 50 concerts with each trial model (saves local files only).
                          It costs money at once (less than USD 2) and has no dry run
@@ -106,7 +107,7 @@ function reportImport(
   }
   if (noAnswer.length) {
     console.log(
-      `Skipped ${noAnswer.length} videos without a trial answer from ${TAGGING_MODEL}: ${noAnswer.join(", ")}\nImport the review again after the full run.`,
+      `Skipped ${noAnswer.length} videos without a trial answer from ${TAGGING_MODEL}: ${noAnswer.join(", ")}\nImport the review again after the full run, and before you correct tags by hand.`,
     );
   }
 }

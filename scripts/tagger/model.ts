@@ -41,17 +41,28 @@ export async function* askModel(
 
   let batch: ModelRequest[] = [];
   let bytes = 0;
+  const sent = { batches: 0, videos: 0 };
+  const send = async () => {
+    await submit(client, stateFile, batch, sent, count);
+    sent.batches += 1;
+    sent.videos += batch.length;
+  };
   for await (const request of requests) {
     const size = JSON.stringify(request).length;
     if (batch.length > 0 && bytes + size > maxBatchBytes) {
-      await submit(client, stateFile, batch);
+      await send();
       batch = [];
       bytes = 0;
     }
     batch.push(request);
     bytes += size;
   }
-  if (batch.length > 0) await submit(client, stateFile, batch);
+  if (batch.length > 0) await send();
+  if (sent.batches > 0) {
+    console.log(
+      `All batches are sent (${sent.batches}). You can stop now and continue later.`,
+    );
+  }
 
   yield* collectBatches(client, stateFile);
 }
@@ -60,6 +71,9 @@ async function submit(
   client: Anthropic,
   stateFile: string,
   requests: ModelRequest[],
+  /** What this run sent before this batch. */
+  sent: { batches: number; videos: number },
+  count: number,
 ) {
   let id: string;
   try {
@@ -76,7 +90,7 @@ async function submit(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to the list in .tagger/${stateFile}, for example ["msgbatch_123"].`,
+      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to the list in .tagger/${stateFile}, for example ["msgbatch_123"]. Then run the same command again with the same options. After \`run --all\`, that means --all again: without it, videos that were not sent keep their old tags. Batches sent before this one: ${sent.batches}, with ${sent.videos} of ${count} videos.`,
       { cause: error },
     );
   }
@@ -97,10 +111,17 @@ export async function* collectBatches(
       console.log(`Waiting for batch ${id}`);
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    for await (const {
-      custom_id,
-      result,
-    } of await client.messages.batches.results(id)) {
+    let results;
+    try {
+      results = await client.messages.batches.results(id);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `The results of batch ${id} cannot be read: ${message}. Anthropic deletes results after some time. If these are deleted, remove "${id}" from .tagger/${stateFile}, and the run can continue. It then sends the videos of this batch again if they are new or changed. If the batch came from \`run --all\` or \`trial --again\`, use that option again.`,
+        { cause: error },
+      );
+    }
+    for await (const { custom_id, result } of results) {
       if (result.type === "succeeded") {
         yield { key: custom_id, message: result.message };
       } else {
