@@ -1,0 +1,40 @@
+import { type Metadata } from "next";
+
+export const metadata: Metadata = { title: "Privacy" };
+
+export default function Privacy() {
+  return (
+    <article className="mx-auto grid max-w-prose gap-4">
+      <h2 className="text-2xl font-bold">Privacy</h2>
+      <p>
+        This site has no accounts, sets no cookies and uses no analytics. Our
+        hosting provider, Vercel, keeps standard server logs, which can include
+        your IP address.
+      </p>
+      <p>
+        This site uses YouTube API Services to get public information about
+        videos, such as titles, descriptions and view counts. It does not
+        collect information about your YouTube account. The{" "}
+        <a
+          href="https://policies.google.com/privacy"
+          className="underline"
+          target="_blank"
+        >
+          Google Privacy Policy
+        </a>{" "}
+        explains how Google uses data.
+      </p>
+      <p>
+        Links to videos open YouTube. By using this site, you agree to the{" "}
+        <a
+          href="https://www.youtube.com/t/terms"
+          className="underline"
+          target="_blank"
+        >
+          YouTube Terms of Service
+        </a>
+        .
+      </p>
+    </article>
+  );
+}
