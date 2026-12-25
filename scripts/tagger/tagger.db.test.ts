@@ -186,7 +186,12 @@ describe.skipIf(!url)("tagger with a database", () => {
     await addVideo("video-00001", "Moby: Tiny Desk Concert", { duration: 225 });
     await run({ "video-00001": { type: "clip" } });
     await saveCorrection(connection.db, "video-00001", {
-      fields: { type: "desk", groupSize: "duo" },
+      fields: {
+        type: "desk",
+        groupSize: "duo",
+        artistName: "Moby Hall",
+        performedOn: "2024-05-01",
+      },
       accept: ["piano"],
       reject: ["drums"],
     });
@@ -195,7 +200,8 @@ describe.skipIf(!url)("tagger with a database", () => {
       type: "desk",
       typeSource: "manual",
       groupSize: "duo",
-      artistName: "Moby",
+      artistName: "Moby Hall",
+      performedOn: "2024-05-01",
     });
     expect(await loadTags("video-00001")).toEqual([
       "cello/text/accepted",
@@ -213,11 +219,16 @@ describe.skipIf(!url)("tagger with a database", () => {
     await addVideo("video-00002", "Tom Brosseau: Tiny House Concert", {
       description: "Like a Tiny Desk concert",
     });
+    await addVideo("video-00003", "Nina Simone: A Short Story", {
+      description: "Before a Tiny Desk concert",
+      duration: 299,
+    });
     const { report } = await run({});
     expect(asked).toEqual([]);
     expect((await loadConcert("video-00001"))?.type).toBe("talk");
     expect(await loadConcert("video-00002")).toBeUndefined();
     expect(report).toContain("video-00002 Tom Brosseau");
+    expect(report).not.toContain("video-00003");
   });
 
   test("tries a failed video once more, reports it, and leaves it for the next run", async () => {
@@ -227,6 +238,32 @@ describe.skipIf(!url)("tagger with a database", () => {
     expect(ok).toBe(false);
     expect(report).toContain("overloaded");
     expect(await loadConcert("video-00001")).toBeUndefined();
+  });
+
+  test("does not ask the model about a video that a person set to a hidden type", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    await saveCorrection(connection.db, "video-00001", {
+      fields: { type: "clip" },
+      accept: [],
+      reject: [],
+    });
+    await run({});
+    expect(asked).toHaveLength(1);
+    expect((await loadConcert("video-00001"))?.type).toBe("clip");
+  });
+
+  test.each([
+    [1, true],
+    [2, false],
+  ])("with %i of 10 videos failed, ok is %s", async (failed, expected) => {
+    const answers: Record<string, "fail"> = {};
+    for (let i = 10; i < 20; i++) {
+      await addVideo(`video-000${i}`, "Artist: Tiny Desk Concert");
+      if (i < 10 + failed) answers[`video-000${i}`] = "fail";
+    }
+    const { ok } = await run(answers);
+    expect(ok).toBe(expected);
   });
 
   test("a failed image download stops only that video", async () => {
