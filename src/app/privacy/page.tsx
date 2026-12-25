@@ -9,14 +9,16 @@ export default function Privacy() {
       <p>
         This site has no accounts, sets no cookies and uses no analytics. Our
         hosting provider, Vercel, keeps standard server logs, which can include
-        your IP address.
+        your IP address. We collect no other information about you, and we do
+        not share or sell any.
       </p>
       <p>
         This site uses YouTube API Services to get public information about
         videos, such as titles, descriptions and view counts. It does not
         collect information about your YouTube account. The{" "}
+        {/* YouTube's Developer Policies (III.A.2.c) name this address. */}
         <a
-          href="https://policies.google.com/privacy"
+          href="http://www.google.com/policies/privacy"
           className="underline"
           target="_blank"
         >
