@@ -5,11 +5,10 @@
 // Setup type definitions for built-in Supabase Runtime APIs
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import google from "@googleapis/youtube";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { sql, count, lt } from "drizzle-orm";
 import { videos } from "db/schema.ts";
-import { DELETE_AFTER_DAYS, isListTooShort } from "./limits.ts";
+import { saveVideos } from "./save.ts";
 
 const connectionString = Deno.env.get("DATABASE_URL")!;
 
@@ -60,6 +59,10 @@ Deno.serve(async (req) => {
       ...(nextPageToken ? { pageToken: nextPageToken } : {}),
     });
 
+    if (!resp.data.items) {
+      throw new Error("YouTube sent no items for the upload playlist");
+    }
+
     return {
       items: resp.data.items,
       nextPageToken: resp.data.nextPageToken,
@@ -77,19 +80,31 @@ Deno.serve(async (req) => {
       uploadPlaylistId,
       nextPageToken,
     ));
-    if (items) {
-      playlistItems.push(...items);
-    }
+    playlistItems.push(...items);
     i++;
   } while (nextPageToken);
 
-  if (!playlistItems) {
-    return new Response(JSON.stringify({ error: "Could not find videos" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  const playlistIds = playlistItems.map(
+    (video) => video.snippet?.resourceId?.videoId!,
+  );
 
+  const client = postgres(connectionString, { prepare: false });
+  try {
+    return await refresh(youtube, drizzle(client), playlistIds);
+  } finally {
+    await client.end();
+  }
+});
+
+/**
+ * Fetches the playlist videos and the stored videos by their ids, and saves them. So a stored video
+ * only counts as gone when YouTube does not return it by its own id.
+ */
+async function refresh(
+  youtube: google.youtube_v3.Youtube,
+  db: PostgresJsDatabase,
+  playlistIds: string[],
+) {
   console.log("Step 4 - Fetch Statistics");
 
   function chunkArray<T>(array: T[], chunkSize: number): T[][] {
@@ -100,22 +115,30 @@ Deno.serve(async (req) => {
     return chunks;
   }
 
-  const videoIds = playlistItems.map(
-    (video) => video.snippet?.resourceId?.videoId!,
-  );
+  const stored = await db.select({ id: videos.id }).from(videos);
+  const videoIds = [
+    ...new Set([...playlistIds, ...stored.map((video) => video.id)]),
+  ];
   const videoIdChunks = chunkArray(videoIds, 50);
 
   const videoStatsPromises = videoIdChunks.map((chunk) =>
     youtube.videos.list({
-      part: ["statistics", "snippet", "contentDetails"],
+      part: ["statistics", "snippet", "contentDetails", "status"],
       id: chunk,
     }),
   );
 
   const videoStatsResponses = await Promise.all(videoStatsPromises);
   const videoStats = videoStatsResponses
-    .map((response) => response.data.items || [])
-    .flat();
+    .map((response) => {
+      if (!response.data.items) {
+        throw new Error("YouTube sent no items for a list of videos");
+      }
+      return response.data.items;
+    })
+    .flat()
+    // The playlist has only public videos, but a stored id can now be unlisted or private.
+    .filter((video) => video.status?.privacyStatus === "public");
 
   const durationToSeconds = (duration: string) => {
     const match = duration.match(/PT(\d+H)?(\d+M)?(\d+S)?/);
@@ -142,59 +165,21 @@ Deno.serve(async (req) => {
     updatedAt: refreshedAt,
   }));
 
-  console.log("Step 5 - Upsert Data");
+  console.log("Step 5 - Save Data");
 
-  const client = postgres(connectionString, { prepare: false });
-  const db = drizzle(client);
+  const result = await saveVideos(db, dataForUpsert, refreshedAt);
 
-  const [stored] = await db.select({ count: count() }).from(videos);
-
-  if (isListTooShort(dataForUpsert.length, stored.count)) {
-    const error = `YouTube returned ${dataForUpsert.length} videos, but ${stored.count} are stored. Nothing was changed.`;
+  if (result.tooShort) {
+    const error = `YouTube returned ${dataForUpsert.length} videos, but ${result.stored} are stored. Nothing was changed.`;
     console.error(error);
-    await client.end();
     return new Response(JSON.stringify({ error }), {
       status: 502,
       headers: { "Content-Type": "application/json" },
     });
   }
+  console.log(`       - deleted ${result.deleted} videos`);
 
-  const upsertChunks = chunkArray(dataForUpsert, 1000);
-
-  for (const upsertChunk of upsertChunks) {
-    console.log(`       - upserting ${upsertChunk.length} videos`);
-    await db
-      .insert(videos)
-      .values(upsertChunk)
-      .onConflictDoUpdate({
-        target: videos.id,
-        // TODO: https://github.com/drizzle-team/drizzle-orm/issues/1728
-        set: {
-          title: sql`excluded.title`,
-          description: sql`excluded.description`,
-          publishedAt: sql`excluded.published_at`,
-          viewCount: sql`excluded.view_count`,
-          likeCount: sql`excluded.like_count`,
-          favouriteCount: sql`excluded.favourite_count`,
-          commentCount: sql`excluded.comment_count`,
-          duration: sql`excluded.duration`,
-          updatedAt: sql`excluded.updated_at`,
-        },
-      });
-  }
-
-  console.log("Step 6 - Delete Old Videos");
-
-  const oldest = new Date(
-    refreshedAt.getTime() - DELETE_AFTER_DAYS * 24 * 60 * 60 * 1000,
-  );
-  const deleted = await db
-    .delete(videos)
-    .where(lt(videos.updatedAt, oldest))
-    .returning({ id: videos.id });
-  console.log(`       - deleted ${deleted.length} videos`);
-
-  console.log("Step 7 - Revalidate Cache");
+  console.log("Step 6 - Revalidate Cache");
 
   const revalidateUrl = Deno.env.get("REVALIDATE_URL");
   const revalidateSecret = Deno.env.get("REVALIDATE_SECRET");
@@ -218,4 +203,4 @@ Deno.serve(async (req) => {
   return new Response("SUCCESS", {
     headers: { "Content-Type": "application/json" },
   });
-});
+}
