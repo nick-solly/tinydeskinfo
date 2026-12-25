@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function Footer() {
   return (
-    <footer className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
+    <footer className="flex flex-col items-center gap-2 text-center text-sm text-foreground">
       <p>
         Unofficial site, not connected to NPR. Video data comes from{" "}
         <a
