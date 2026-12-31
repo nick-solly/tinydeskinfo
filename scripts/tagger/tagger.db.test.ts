@@ -194,8 +194,23 @@ describe.skipIf(!url)("tagger with a database", () => {
     await run({ "video-00001": known("pop") }, { all: true });
     expect(await loadTags("video-00001")).toEqual(["pop/knowledge/accepted"]);
 
+    await run(
+      {
+        "video-00001": { tags: [...ANSWER.tags, ...known("pop").tags!] },
+      },
+      { all: true },
+    );
+    await saveCorrection(connection.db, "video-00001", {
+      fields: {},
+      accept: ["jazz"],
+      reject: [],
+    });
     await deleteTags(connection.db, "knowledge");
-    expect(await loadTags("video-00001")).toEqual([]);
+    expect(await loadTags("video-00001")).toEqual([
+      "cello/text/accepted",
+      "drums/image/accepted",
+      "jazz/manual/accepted",
+    ]);
   });
 
   test("a later run keeps corrections and rejected tags", async () => {

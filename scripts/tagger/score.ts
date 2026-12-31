@@ -1,4 +1,4 @@
-import { findTag, type Facet } from "../../src/lib/vocabulary.ts";
+import { findTag, LEAD_VOCALS, type Facet } from "../../src/lib/vocabulary.ts";
 import type { AnswerTag } from "./answer.ts";
 import type { TrialAnswers } from "./trial.ts";
 
@@ -44,6 +44,7 @@ export function scoreModel(
     const given = new Set(tags.map(({ tag }) => tag));
     // The answer rules remove a broad tag when one of its specific tags is present.
     const covered = new Set([...given].map((id) => findTag(id)?.broad));
+    if (!given.has(LEAD_VOCALS)) covered.delete(LEAD_VOCALS);
     const all: VideoReview["verdicts"] = {
       ...Object.fromEntries(missing.map((id) => [id, "right" as const])),
       ...verdicts,
@@ -69,7 +70,20 @@ export function formatScores(
   review: Review,
 ) {
   const reviewed = Object.keys(review);
-  return Object.entries(answers).flatMap(([model, modelAnswers]) => {
+  const unknown = new Set(
+    Object.values(review)
+      .flatMap(({ verdicts, missing }) => [
+        ...Object.keys(verdicts),
+        ...missing,
+      ])
+      .filter((id) => !findTag(id)),
+  );
+  const warning = unknown.size
+    ? [
+        `Ignored in the review, because the vocabulary does not have them: ${[...unknown].join(", ")}`,
+      ]
+    : [];
+  const lines = Object.entries(answers).flatMap(([model, modelAnswers]) => {
     const answered = reviewed.filter((id) => modelAnswers[id]).length;
     const facets = (["genre", "instrument"] as const).map((facet) => {
       const score = scoreModel(modelAnswers, review, facet);
@@ -86,4 +100,5 @@ export function formatScores(
       ...facets,
     ];
   });
+  return [...warning, ...lines];
 }

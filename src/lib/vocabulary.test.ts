@@ -21,7 +21,7 @@ test("genres have one level", () => {
   expect(genres).toHaveLength(17);
   for (const { id, broad, includes } of genres) {
     expect(broad).toBe(id);
-    expect(includes).not.toBe("");
+    expect(includes).toBeTruthy();
   }
   expect(findTag("r-and-b-and-soul")?.label).toBe("R&B and soul");
   expect(findTag("cumbia")).toBeUndefined();
