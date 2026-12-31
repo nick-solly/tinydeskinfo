@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gte, ilike, inArray, max, not } from "drizzle-orm";
+import { and, eq, gte, ilike, max, ne, not } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -127,7 +127,7 @@ export async function saveConcert(
       .where(
         and(
           eq(concertTags.videoId, video.id),
-          inArray(concertTags.source, ["text", "image"]),
+          ne(concertTags.source, "manual"),
         ),
       );
     if (visible && answer?.tags.length) {
@@ -243,10 +243,13 @@ export async function loadConcertsToCheck(db: Database) {
   };
 }
 
-export async function countImageTags(db: Database) {
-  return db.$count(concertTags, eq(concertTags.source, "image"));
+/** The sources of tags that one command can delete for all videos. */
+type RemovableSource = "image" | "knowledge";
+
+export async function countTags(db: Database, source: RemovableSource) {
+  return db.$count(concertTags, eq(concertTags.source, source));
 }
 
-export async function deleteImageTags(db: Database) {
-  await db.delete(concertTags).where(eq(concertTags.source, "image"));
+export async function deleteTags(db: Database, source: RemovableSource) {
+  await db.delete(concertTags).where(eq(concertTags.source, source));
 }

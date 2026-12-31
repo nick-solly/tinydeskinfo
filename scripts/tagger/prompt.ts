@@ -17,7 +17,8 @@ function listTags(facet: Facet) {
   const tags = TAGS.filter((tag) => tag.facet === facet);
   return tags
     .filter((tag) => tag.id === tag.broad)
-    .map(({ id }) => {
+    .map(({ id, includes }) => {
+      if (includes) return `- ${id} (${includes})`;
       const specific = tags.filter((tag) => tag.broad === id && tag.id !== id);
       return specific.length
         ? `- ${id}: ${specific.map((tag) => tag.id).join(", ")}`
@@ -49,14 +50,21 @@ Tag only what was played in this set.
 - For text, the evidence is a short exact quote. For an image, it is the image name, for example "still 2".
 - An instrument that you cannot see can still be in the set. Do not guess it, and do not treat it as absent.
 - Objects on the office shelves are not instruments in the set.
-- Genres need text evidence. Do not judge genre from how people look.
-- Choose genre tags from at most three broad genres. Give none if the text does not support any.
-- Use the most specific tag that has evidence. Use the broad tag only when no specific tag fits, for example guitar-family when the text says only "guitar".
+- Go through the broad instrument groups one by one, vocals first. Tag vocals whenever somebody sings or raps: the text mentions a singer, a voice, lyrics or a verse, or an image shows a person who sings.
+- For instruments, use the most specific tag that has evidence. Use the broad tag only when no specific tag fits, for example guitar-family when the text says only "guitar".
 - Judge the text and the images separately. If the text says only "guitar" and still 2 shows an electric guitar, return guitar-family with source "text" and electric-guitar with source "image".
 - Tag a bandoneon as accordion, and a fiddle as violin.
 - Return no tags for compilation, talk and clip.
 
-Genres, as broad tag: specific tags
+# Genres
+- Give each concert its main genre, and at most three genres.
+- Use source "text" when the title or description names or describes the genre of this set. The evidence is a short exact quote.
+- If the text does not give the artist's main genre, add it with source "knowledge". Use what you know about this artist. The evidence is a few words about why, for example "soul singer on a Memphis label".
+- Use "knowledge" only when you know this artist. If you do not, and the text supports no genre, give none.
+- A mention in passing is not enough, such as one cover song in another style.
+- Do not judge genre from how people look, where they come from, or their name.
+
+Genres, with what belongs to each
 ${listTags("genre")}
 
 Instruments, as broad tag: specific tags

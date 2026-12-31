@@ -23,7 +23,8 @@ test("sends the images, the video data and the known type", () => {
 
 test("lists the vocabulary in the instructions", () => {
   const { system } = buildParams("claude-haiku-5-5", video, null, []);
-  expect(system).toContain("- latin: salsa, cumbia,");
+  expect(system).toContain("- latin (");
+  expect(system).toContain("- strings: violin, viola,");
   expect(system).toContain("- drums\n");
 });
 

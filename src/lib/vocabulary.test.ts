@@ -8,14 +8,23 @@ test("every id is unique and fits the database column", () => {
 });
 
 test("a specific tag points to its broad tag", () => {
-  expect(findTag("cumbia")).toEqual({
-    id: "cumbia",
-    label: "Cumbia",
-    facet: "genre",
-    broad: "latin",
+  expect(findTag("banjo")).toEqual({
+    id: "banjo",
+    label: "Banjo",
+    facet: "instrument",
+    broad: "guitar-family",
   });
-  expect(findTag("banjo")?.broad).toBe("guitar-family");
-  expect(findTag("r-and-b")?.broad).toBe("r-and-b-and-soul");
+});
+
+test("genres have one level", () => {
+  const genres = TAGS.filter((tag) => tag.facet === "genre");
+  expect(genres).toHaveLength(17);
+  for (const { id, broad, includes } of genres) {
+    expect(broad).toBe(id);
+    expect(includes).not.toBe("");
+  }
+  expect(findTag("r-and-b-and-soul")?.label).toBe("R&B and soul");
+  expect(findTag("cumbia")).toBeUndefined();
 });
 
 test("every broad tag points to itself", () => {

@@ -59,6 +59,9 @@ These tests delete all rows in that database. They refuse a database that is not
 - Commands that change the database do a dry run unless you add `--write`. The production database
   also needs `--production`, and a local database refuses it.
 - `trial` has no dry run. It costs money at once (less than USD 2).
+- Each tag stores its source: `text`, `image`, `knowledge` (a genre that the model knew without support
+  in the text) or `manual`. `delete-image-tags` and `delete-knowledge-tags` delete one source for all
+  videos.
 - If the id of a video starts with "-", put it last, after `--`:
   `pnpm tagger correct --type clip --write -- -WJYjDu-33Y`
 - After you correct the type of a video, the next run tags it again.

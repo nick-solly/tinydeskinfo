@@ -13,8 +13,8 @@ import { assertWriteAllowed, describeDatabase } from "./safety.ts";
 import { formatScores, type Review } from "./score.ts";
 import {
   connect,
-  countImageTags,
-  deleteImageTags,
+  countTags,
+  deleteTags,
   loadCandidates,
   requireConcert,
   saveCorrection,
@@ -38,6 +38,7 @@ const HELP = `pnpm tagger <command>
       --type, --artist, --size, --performed-on, --add <tag>, --reject <tag>
       If the id starts with "-", put it last, after "--"
   delete-image-tags      Delete every tag that came from an image
+  delete-knowledge-tags  Delete every genre that the model knew without support in the text
 
 Commands that change the database do a dry run. Add --write to save, and
 --production if the database is not on this computer.`;
@@ -210,13 +211,18 @@ async function main() {
         }
         break;
       }
-      case "delete-image-tags": {
-        console.log(`${await countImageTags(db)} tags came from images`);
+      case "delete-image-tags":
+      case "delete-knowledge-tags": {
+        const source =
+          args.command === "delete-image-tags" ? "image" : "knowledge";
+        console.log(
+          `${await countTags(db, source)} tags have source ${source}`,
+        );
         if (!write) {
           console.log("Dry run. Add --write to delete them.");
           return;
         }
-        await deleteImageTags(db);
+        await deleteTags(db, source);
         break;
       }
     }

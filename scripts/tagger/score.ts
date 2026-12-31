@@ -1,4 +1,5 @@
 import { findTag, type Facet } from "../../src/lib/vocabulary.ts";
+import type { AnswerTag } from "./answer.ts";
 import type { TrialAnswers } from "./trial.ts";
 
 export type VideoReview = {
@@ -13,6 +14,9 @@ export type Score = {
   missing: number;
   /** Right tags that the model supported only with an image. */
   onlyFromImages: number;
+  /** Genres that the model knew without support in the text. */
+  rightFromKnowledge: number;
+  wrongFromKnowledge: number;
 };
 
 const inFacet = (facet: Facet) => (id: string) => findTag(id)?.facet === facet;
@@ -26,7 +30,14 @@ export function scoreModel(
   review: Review,
   facet: Facet,
 ): Score {
-  const score: Score = { right: 0, wrong: 0, missing: 0, onlyFromImages: 0 };
+  const score: Score = {
+    right: 0,
+    wrong: 0,
+    missing: 0,
+    onlyFromImages: 0,
+    rightFromKnowledge: 0,
+    wrongFromKnowledge: 0,
+  };
   for (const [videoId, { verdicts, missing }] of Object.entries(review)) {
     const tags = answers[videoId]?.tags;
     if (!tags) continue;
@@ -42,14 +53,12 @@ export function scoreModel(
         if (all[id] === "right" && !covered.has(id)) score.missing++;
         continue;
       }
-      score[all[id]!]++;
-      const sources = tags.filter(({ tag }) => tag === id);
-      if (
-        all[id] === "right" &&
-        sources.every(({ source }) => source === "image")
-      ) {
-        score.onlyFromImages++;
-      }
+      const verdict = all[id]!;
+      score[verdict]++;
+      const only = (wanted: AnswerTag["source"]) =>
+        tags.every(({ tag, source }) => tag !== id || source === wanted);
+      if (verdict === "right" && only("image")) score.onlyFromImages++;
+      if (only("knowledge")) score[`${verdict}FromKnowledge`]++;
     }
   }
   return score;
@@ -66,7 +75,11 @@ export function formatScores(
       const score = scoreModel(modelAnswers, review, facet);
       const total = score.right + score.wrong;
       const percent = (total ? (100 * score.right) / total : 0).toFixed(1);
-      return `${model} ${facet}: ${percent}% right (${score.right} of ${total}), ${score.missing} missing, ${score.onlyFromImages} right only from images`;
+      const sources =
+        facet === "genre"
+          ? `${score.rightFromKnowledge} right and ${score.wrongFromKnowledge} wrong from knowledge`
+          : `${score.onlyFromImages} right only from images`;
+      return `${model} ${facet}: ${percent}% right (${score.right} of ${total}), ${score.missing} missing, ${sources}`;
     });
     return [
       `${model}: answers for ${answered} of ${reviewed.length} reviewed concerts`,

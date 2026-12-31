@@ -55,6 +55,7 @@ const COMMANDS = {
     argument: "the video id",
   },
   "delete-image-tags": { options: SAVE, note: ALL_VIDEOS },
+  "delete-knowledge-tags": { options: SAVE, note: ALL_VIDEOS },
 } satisfies Record<string, Rules>;
 
 type CommandName = keyof typeof COMMANDS;
@@ -180,6 +181,7 @@ export function parseCommand(argv: string[]) {
         production,
       };
     case "delete-image-tags":
+    case "delete-knowledge-tags":
       return { command, write, production };
   }
 }

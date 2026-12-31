@@ -109,7 +109,7 @@ export const concertTags = createTable(
     tag: varchar("tag", { length: 40 }).notNull(),
     source: varchar("source", {
       length: 10,
-      enum: ["text", "image", "manual"],
+      enum: ["text", "image", "knowledge", "manual"],
     }).notNull(),
     /** Only manual rows can be "rejected". */
     status: varchar("status", { length: 10, enum: ["accepted", "rejected"] })

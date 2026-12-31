@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { Answer } from "./answer.ts";
+import type { Answer, AnswerTag } from "./answer.ts";
 import { toReviewVideos } from "./review.ts";
 import { formatScores, scoreModel, type Review } from "./score.ts";
 import type { Candidate } from "./store.ts";
@@ -38,7 +38,7 @@ test("the sample has the right mix and is the same every time", () => {
   expect(chooseSample([...all].reverse())).toEqual(sample);
 });
 
-const answer = (tags: [string, "text" | "image"][]) =>
+const answer = (tags: [string, AnswerTag["source"]][]) =>
   ({
     tags: tags.map(([tag, source]) => ({ tag, source, evidence: "" })),
   }) as Answer;
@@ -63,6 +63,8 @@ test("scores right, wrong and missing instruments", () => {
     wrong: 1,
     missing: 2,
     onlyFromImages: 1,
+    rightFromKnowledge: 0,
+    wrongFromKnowledge: 0,
   });
 });
 
@@ -119,6 +121,30 @@ test("a video without an answer from the model is not scored", () => {
     wrong: 0,
     missing: 0,
     onlyFromImages: 0,
+    rightFromKnowledge: 0,
+    wrongFromKnowledge: 0,
+  });
+});
+
+test("counts right and wrong genres that come from knowledge", () => {
+  const genres = {
+    a: {
+      verdicts: { rock: "right" as const, pop: "wrong" as const },
+      missing: ["blues"],
+    },
+  };
+  const answers = {
+    a: answer([
+      ["rock", "knowledge"],
+      ["pop", "knowledge"],
+      ["blues", "text"],
+    ]),
+  };
+  expect(scoreModel(answers, genres, "genre")).toMatchObject({
+    right: 2,
+    wrong: 1,
+    rightFromKnowledge: 1,
+    wrongFromKnowledge: 1,
   });
 });
 
@@ -134,7 +160,7 @@ test("writes the number of answers, then one line for each facet", () => {
   };
   expect(formatScores({ m: answers }, two)).toEqual([
     "m: answers for 1 of 2 reviewed concerts",
-    "m genre: 100.0% right (1 of 1), 0 missing, 0 right only from images",
+    "m genre: 100.0% right (1 of 1), 0 missing, 0 right and 0 wrong from knowledge",
     "m instrument: 66.7% right (2 of 3), 1 missing, 0 right only from images",
   ]);
 });
