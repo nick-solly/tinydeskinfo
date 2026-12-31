@@ -114,6 +114,8 @@ jobs:
           INSERT INTO tinydeskinfo_video (id, title, published_at) VALUES
             ('sample-0001', 'Sample one: Tiny Desk Concert', '2026-01-02T12:00:00Z'),
             ('sample-0002', 'Sample two: Tiny Desk Concert', '2025-06-15T12:00:00Z');
+          INSERT INTO tinydeskinfo_concert (video_id, type, type_source, input_hash, tagged_at)
+          SELECT id, 'desk', 'rule', 'sample', now() FROM tinydeskinfo_video;
           SQL
       - run: pnpm build
       - name: Check that /api/revalidate updates the home page

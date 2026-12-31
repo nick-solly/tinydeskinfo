@@ -53,6 +53,10 @@ try {
     INSERT INTO tinydeskinfo_video (id, title, published_at)
     VALUES (${id}, ${title}, now())
   `;
+  await sql`
+    INSERT INTO tinydeskinfo_concert (video_id, type, type_source, input_hash, tagged_at)
+    VALUES (${id}, 'desk', 'rule', 'sample', now())
+  `;
 
   if (await homePageShows(title)) {
     throw new Error("The home page is not cached: it reads the database");
