@@ -11,6 +11,7 @@ import {
 
 import { concerts, concertTags, videos } from "../../src/server/db/schema.ts";
 import type { Answer } from "./answer.ts";
+import { TAGGING_MODEL } from "./config.ts";
 import { importReview } from "./importReview.ts";
 import type { ModelReply, ModelRequest } from "./model.ts";
 import { fromKey, toKey } from "./requests.ts";
@@ -549,7 +550,7 @@ describe.skipIf(!url)("tagger with a database", () => {
       importReview(
         connection.db,
         await loadCandidates(connection.db),
-        { "claude-haiku-5-5": answers },
+        { [TAGGING_MODEL]: answers },
         review,
       );
     beforeEach(async () => {

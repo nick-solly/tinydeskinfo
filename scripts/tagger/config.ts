@@ -1,5 +1,8 @@
-/** Set this after the review of 50 concerts. */
-export const TAGGING_MODEL = "claude-haiku-5-5";
+/**
+ * Chosen after the review of 50 concerts on 2026-12-31. Haiku 5.5 is much cheaper, but it gave no genre
+ * to 20 of them. Opus gave each one a genre, and 91% of its genres were right.
+ */
+export const TAGGING_MODEL = "claude-opus-5-6";
 
 export const TRIAL_MODELS = ["claude-haiku-5-5", "claude-opus-5-6"];
 
