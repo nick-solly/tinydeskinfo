@@ -1,0 +1,280 @@
+"use client";
+
+import { SlidersHorizontal, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { ConcertDialog } from "~/app/_components/ConcertDialog";
+import { ConcertGrid } from "~/app/_components/ConcertGrid";
+import { Filters } from "~/app/_components/Filters";
+import { Modal } from "~/app/_components/Modal";
+import { Button } from "~/app/_components/ui/button";
+import { Input } from "~/app/_components/ui/input";
+import {
+  browse,
+  type Concert,
+  countTags,
+  EMPTY_VIEW,
+  hasFilters,
+  parseView,
+  SIZES,
+  SORTS,
+  toggleTag,
+  type View,
+  viewUrl,
+  yearsOf,
+} from "~/lib/browse";
+import { formatConcerts } from "~/lib/format";
+import { findTag } from "~/lib/vocabulary";
+
+/** The page for the filters in the URL. */
+export function Browse({ concerts }: { concerts: Concert[] }) {
+  const params = useSearchParams();
+  const view = useMemo(
+    () => parseView(params, yearsOf(concerts)),
+    [params, concerts],
+  );
+  return <BrowseView concerts={concerts} view={view} />;
+}
+
+export function BrowseView({
+  concerts,
+  view,
+}: {
+  concerts: Concert[];
+  view: View;
+}) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const totals = useMemo(() => countTags(concerts), [concerts]);
+  const years = useMemo(() => yearsOf(concerts), [concerts]);
+  const result = useMemo(() => browse(concerts, view), [concerts, view]);
+  const opened = concerts.find(({ id }) => id === view.concert);
+
+  /** The URL is always up to date. `view` can be late, for example after two fast clicks. */
+  const now = () =>
+    parseView(new URLSearchParams(window.location.search), years);
+
+  const change = (update: (view: View) => View) =>
+    window.history.pushState(null, "", viewUrl(update(now())));
+
+  const openConcert = (id: string) =>
+    window.history.pushState(
+      { openedFromGrid: true },
+      "",
+      viewUrl({ ...now(), concert: id }),
+    );
+
+  const closeConcert = () => {
+    // The Back button already closed it.
+    if (now().concert === null) return;
+    const state = window.history.state as { openedFromGrid?: boolean } | null;
+    if (state?.openedFromGrid) {
+      window.history.back();
+    } else {
+      // The visitor came with a link to this concert, so there is no grid to go back to.
+      window.history.replaceState(
+        null,
+        "",
+        viewUrl({ ...now(), concert: null }),
+      );
+    }
+  };
+
+  const showOnlyTag = (id: string) => {
+    change(({ sort }) => ({ ...EMPTY_VIEW, sort, tags: [id] }));
+    window.scrollTo(0, 0);
+  };
+
+  const filters = (
+    <Filters
+      view={view}
+      result={result}
+      totals={totals}
+      years={years}
+      onChange={change}
+    />
+  );
+
+  return (
+    <div className="flex gap-8">
+      <aside className="hidden w-60 shrink-0 lg:sticky lg:top-0 lg:block lg:max-h-screen lg:self-start lg:overflow-y-auto lg:py-4">
+        {filters}
+      </aside>
+      <div className="grid min-w-0 flex-1 content-start gap-4 lg:py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Search
+            search={view.search}
+            onSearch={(search) =>
+              // Not history.state: Next.js ignores a call that contains its own state.
+              window.history.replaceState(
+                null,
+                "",
+                viewUrl({ ...now(), search }),
+              )
+            }
+          />
+          <Button
+            variant="outline"
+            className="lg:hidden"
+            onClick={() => setFiltersOpen(true)}
+          >
+            <SlidersHorizontal />
+            Filters
+          </Button>
+          <select
+            aria-label="Sort"
+            value={view.sort}
+            onChange={(event) => {
+              const sort = SORTS.find(({ id }) => id === event.target.value);
+              if (sort) change((view) => ({ ...view, sort: sort.id }));
+            }}
+            className="ml-auto h-9 rounded-md border bg-background px-2 text-sm"
+          >
+            {SORTS.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex min-h-7 flex-wrap items-center gap-2 text-sm">
+          <span aria-live="polite">
+            {result.concerts.length > 0
+              ? formatConcerts(result.concerts.length)
+              : "No concerts match"}
+          </span>
+          <SelectedFilters view={view} onChange={change} />
+          {hasFilters(view) && (
+            <button
+              type="button"
+              onClick={() => change(({ sort }) => ({ ...EMPTY_VIEW, sort }))}
+              className="underline"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
+        <ConcertGrid
+          // A new result starts at the first cards again. An open concert does not change it.
+          key={viewUrl({ ...view, concert: null })}
+          concerts={result.concerts}
+          hrefFor={(id) => viewUrl({ ...view, concert: id })}
+          onOpen={openConcert}
+        />
+      </div>
+
+      {filtersOpen && (
+        <Modal
+          title="Filters"
+          onClose={() => setFiltersOpen(false)}
+          className="lg:hidden"
+        >
+          <div className="p-4">{filters}</div>
+          <form
+            method="dialog"
+            className="sticky bottom-0 border-t bg-background p-4"
+          >
+            <Button className="w-full">
+              Show {formatConcerts(result.concerts.length)}
+            </Button>
+          </form>
+        </Modal>
+      )}
+      {opened && (
+        <ConcertDialog
+          key={opened.id}
+          concert={opened}
+          onClose={closeConcert}
+          onTag={showOnlyTag}
+        />
+      )}
+    </div>
+  );
+}
+
+function Search({
+  search,
+  onSearch,
+}: {
+  search: string;
+  onSearch: (search: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+
+  // The input keeps its own text, because the URL can arrive later than the next key. It follows the
+  // URL after Back or "Clear all". While the visitor types, an older search must not replace the text.
+  useEffect(() => {
+    const inUrl = new URLSearchParams(window.location.search).get("q") ?? "";
+    if (ref.current && inUrl === search) ref.current.value = search;
+  }, [search]);
+
+  return (
+    <Input
+      ref={ref}
+      type="search"
+      aria-label="Search artist or title"
+      placeholder="Search artist or title"
+      defaultValue={search}
+      onChange={(event) => onSearch(event.target.value)}
+      className="w-full sm:max-w-xs"
+    />
+  );
+}
+
+function SelectedFilters({
+  view,
+  onChange,
+}: {
+  view: View;
+  onChange: (change: (view: View) => View) => void;
+}) {
+  const size = SIZES.find(({ id }) => id === view.size);
+  return (
+    <>
+      {view.tags.map((id) => (
+        <Chip
+          key={id}
+          label={findTag(id)?.label ?? id}
+          onRemove={() =>
+            onChange((now) => ({
+              ...now,
+              tags: now.tags.includes(id) ? toggleTag(now.tags, id) : now.tags,
+            }))
+          }
+        />
+      ))}
+      {view.from !== null && (
+        <Chip
+          label={`From ${view.from}`}
+          onRemove={() => onChange((now) => ({ ...now, from: null }))}
+        />
+      )}
+      {view.to !== null && (
+        <Chip
+          label={`To ${view.to}`}
+          onRemove={() => onChange((now) => ({ ...now, to: null }))}
+        />
+      )}
+      {size && (
+        <Chip
+          label={size.label}
+          onRemove={() => onChange((now) => ({ ...now, size: null }))}
+        />
+      )}
+    </>
+  );
+}
+
+function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Remove ${label}`}
+      onClick={onRemove}
+      className="flex items-center gap-1 rounded-full bg-primary px-3 py-0.5 text-primary-foreground hover:bg-primary/90"
+    >
+      {label}
+      <X className="size-3" />
+    </button>
+  );
+}
