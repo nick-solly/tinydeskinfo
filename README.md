@@ -68,6 +68,19 @@ These tests delete all rows in that database. They refuse a database that is not
 - If `import-review` skips videos without an answer, import the review again after the full run, and
   before you correct tags by hand.
 
+The workflow "Tag new concerts" runs it every day. It uses its own database user, which can read
+videos and can change only the two concert tables:
+
+```sql
+CREATE ROLE tagger LOGIN PASSWORD '<password>';
+GRANT USAGE ON SCHEMA public TO tagger;
+GRANT SELECT ON tinydeskinfo_video TO tagger;
+GRANT SELECT, INSERT, UPDATE, DELETE ON tinydeskinfo_concert, tinydeskinfo_concert_tag TO tagger;
+CREATE POLICY tagger_read ON tinydeskinfo_video FOR SELECT TO tagger USING (true);
+CREATE POLICY tagger_all ON tinydeskinfo_concert TO tagger USING (true) WITH CHECK (true);
+CREATE POLICY tagger_all ON tinydeskinfo_concert_tag TO tagger USING (true) WITH CHECK (true);
+```
+
 The `refresh` function runs every hour from a pg_cron job in the production database. It deletes
 videos that YouTube has not returned for 30 days, with their tags and corrections. If YouTube returns
 fewer than 90% of the stored videos, it changes nothing.
