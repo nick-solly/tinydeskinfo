@@ -1,5 +1,6 @@
 "use client";
 
+import { ConcertCard } from "~/app/_components/ConcertCard";
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
 import { type Concert, tagsToShow } from "~/lib/browse";
@@ -9,11 +10,21 @@ import { api } from "~/trpc/react";
 
 type ConcertDialogProps = {
   concert: Concert;
+  similar: Concert[];
+  hrefFor: (id: string) => string;
+  onOpen: (id: string) => void;
   onClose: () => void;
   onTag: (id: string) => void;
 };
 
-export function ConcertDialog({ concert, onClose, onTag }: ConcertDialogProps) {
+export function ConcertDialog({
+  concert,
+  similar,
+  hrefFor,
+  onOpen,
+  onClose,
+  onTag,
+}: ConcertDialogProps) {
   const tags = tagsToShow(concert.tags);
 
   return (
@@ -54,6 +65,28 @@ export function ConcertDialog({ concert, onClose, onTag }: ConcertDialogProps) {
           <p className="text-sm text-muted-foreground">
             This list of instruments may be incomplete.
           </p>
+        )}
+        {similar.length > 0 && (
+          <section className="min-w-0 space-y-3 border-t pt-4">
+            <div>
+              <h3 className="font-bold">More like this</h3>
+              {/* YouTube asks for a clear notice beside data that is not its own (III.E.4.h). */}
+              <p className="text-sm text-muted-foreground">
+                Chosen by this site from genres and instruments, not by YouTube.
+              </p>
+            </div>
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
+              {similar.map((other) => (
+                <li key={other.id} className="min-w-0">
+                  <ConcertCard
+                    concert={other}
+                    href={hrefFor(other.id)}
+                    onOpen={onOpen}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         <Description id={concert.id} />
       </div>
