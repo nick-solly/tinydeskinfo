@@ -132,6 +132,7 @@ test("sorts, and the id decides between equal values", () => {
   expect(find(concerts, { sort: "newest" })).toEqual(["c", "a", "b"]);
   expect(find(concerts, { sort: "oldest" })).toEqual(["a", "b", "c"]);
   expect(find(concerts, { sort: "views" })).toEqual(["c", "a", "b"]);
+  expect(find(concerts, { sort: "least-viewed" })).toEqual(["a", "b", "c"]);
   expect(find(concerts, { sort: "longest" })).toEqual(["a", "c", "b"]);
 });
 
@@ -154,6 +155,13 @@ describe("URL", () => {
       "/?genre=jazz,latin&instrument=cello&from=2015&to=2017&size=duo&q=R%26B%2C%20se%C3%B1or%20&sort=views&concert=-WJYjDu_33Y",
     );
     expect(parse(url.slice(1))).toEqual(view);
+  });
+
+  test("keeps the sort by least viewed", () => {
+    expect(parse("sort=least-viewed").sort).toBe("least-viewed");
+    expect(viewUrl({ ...EMPTY_VIEW, sort: "least-viewed" })).toBe(
+      "/?sort=least-viewed",
+    );
   });
 
   test("leaves out the defaults", () => {
