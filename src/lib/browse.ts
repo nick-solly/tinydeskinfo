@@ -1,0 +1,224 @@
+import { findTag, LEAD_VOCALS, TAGS, type Tag } from "~/lib/vocabulary";
+import { type GroupSize } from "~/server/db/schema";
+
+/** What the home page knows about each concert. The description loads later. */
+export type Concert = {
+  id: string;
+  title: string;
+  artistName: string | null;
+  viewCount: number;
+  /** In seconds. */
+  duration: number;
+  /** The concert date, or the upload date if it is not known. YYYY-MM-DD. */
+  date: string;
+  groupSize: GroupSize;
+  instrumentsComplete: boolean;
+  tags: string[];
+};
+
+export const SIZES = [
+  { id: "solo", label: "Solo" },
+  { id: "duo", label: "Duo" },
+  { id: "small", label: "Small (3 to 5)" },
+  { id: "large", label: "Large (6 or more)" },
+] as const;
+export type Size = (typeof SIZES)[number]["id"];
+
+export const SORTS = [
+  { id: "newest", label: "Newest" },
+  { id: "oldest", label: "Oldest" },
+  { id: "views", label: "Most viewed" },
+  { id: "longest", label: "Longest" },
+] as const;
+export type Sort = (typeof SORTS)[number]["id"];
+
+/** Everything that the URL stores. */
+export type View = {
+  /** Ids of genres and instruments. A concert must have all of them. */
+  tags: string[];
+  from: number | null;
+  to: number | null;
+  size: Size | null;
+  search: string;
+  sort: Sort;
+  /** Id of the open concert. */
+  concert: string | null;
+};
+
+export const EMPTY_VIEW: View = {
+  tags: [],
+  from: null,
+  to: null,
+  size: null,
+  search: "",
+  sort: "newest",
+  concert: null,
+};
+
+/** Ignores values that it does not know. `years` are the years that a visitor can choose. */
+export function parseView(
+  params: { get(name: string): string | null },
+  years: number[],
+): View {
+  const list = (name: string) => params.get(name)?.split(",") ?? [];
+  const tags = [
+    ...list("genre").filter((id) => findTag(id)?.facet === "genre"),
+    ...list("instrument").filter((id) => findTag(id)?.facet === "instrument"),
+  ];
+  const year = (name: string) =>
+    years.find((value) => String(value) === params.get(name)) ?? null;
+  const from = year("from");
+  const to = year("to");
+  const wrongOrder = from !== null && to !== null && from > to;
+
+  return {
+    tags: [...new Set(tags)],
+    from: wrongOrder ? null : from,
+    to: wrongOrder ? null : to,
+    size: SIZES.find(({ id }) => id === params.get("size"))?.id ?? null,
+    search: params.get("q") ?? "",
+    sort: SORTS.find(({ id }) => id === params.get("sort"))?.id ?? "newest",
+    concert: params.get("concert"),
+  };
+}
+
+export function viewUrl(view: View): string {
+  const ids = (facet: Tag["facet"]) =>
+    view.tags.filter((id) => findTag(id)?.facet === facet).join(",");
+  const values = {
+    genre: ids("genre"),
+    instrument: ids("instrument"),
+    from: view.from,
+    to: view.to,
+    size: view.size,
+    // Keeps a space at the end: the visitor may still be typing.
+    q: view.search.trim() && encodeURIComponent(view.search),
+    sort: view.sort === "newest" ? null : view.sort,
+    concert: view.concert && encodeURIComponent(view.concert),
+  };
+  // Not URLSearchParams, because it writes a comma as %2C.
+  const query = Object.entries(values)
+    .filter(([, value]) => value)
+    .map(([name, value]) => `${name}=${value}`)
+    .join("&");
+  return query ? `/?${query}` : "/";
+}
+
+export function hasFilters(view: View): boolean {
+  return (
+    view.tags.length > 0 ||
+    view.from !== null ||
+    view.to !== null ||
+    view.size !== null ||
+    view.search.trim() !== ""
+  );
+}
+
+export function toggleTag(tags: string[], id: string): string[] {
+  return tags.includes(id) ? tags.filter((tag) => tag !== id) : [...tags, id];
+}
+
+function yearOf(concert: Concert): number {
+  return Number(concert.date.slice(0, 4));
+}
+
+/** Every year from the first to the last concert. */
+export function yearsOf(concerts: Concert[]): number[] {
+  const known = concerts.map(yearOf).sort((a, b) => a - b);
+  const first = known[0];
+  const last = known.at(-1);
+  if (first === undefined || last === undefined) return [];
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index);
+}
+
+/**
+ * An electric guitar is also a guitar. Backing vocals or a choir do not say whether there is a lead
+ * singer.
+ */
+function withBroadTags(tags: string[]): Set<string> {
+  const all = new Set(tags);
+  for (const id of tags) {
+    const broad = findTag(id)?.broad;
+    if (broad && broad !== LEAD_VOCALS) all.add(broad);
+  }
+  return all;
+}
+
+export function countTags(concerts: Concert[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const concert of concerts) {
+    for (const id of withBroadTags(concert.tags)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** "Beyoncé" becomes "beyonce". */
+function normalise(text: string): string {
+  return text
+    .normalize("NFD")
+    .replaceAll(/\p{Mark}/gu, "")
+    .toLowerCase();
+}
+
+const byId = (a: Concert, b: Concert) => (a.id < b.id ? -1 : 1);
+const byDate = (a: Concert, b: Concert) =>
+  a.date === b.date ? 0 : a.date < b.date ? -1 : 1;
+
+const COMPARE: Record<Sort, (a: Concert, b: Concert) => number> = {
+  newest: (a, b) => byDate(b, a) || byId(a, b),
+  oldest: (a, b) => byDate(a, b) || byId(a, b),
+  views: (a, b) => b.viewCount - a.viewCount || byId(a, b),
+  longest: (a, b) => b.duration - a.duration || byId(a, b),
+};
+
+export type Result = {
+  concerts: Concert[];
+  /** The number of results after a visitor adds the tag. */
+  tagCounts: Map<string, number>;
+  /** The number of results after a visitor chooses the size. */
+  sizeCounts: Map<GroupSize, number>;
+};
+
+export function browse(concerts: Concert[], view: View): Result {
+  const words = normalise(view.search).split(/\s+/).filter(Boolean);
+
+  const anySize = concerts.filter((concert) => {
+    const year = yearOf(concert);
+    if (view.from !== null && year < view.from) return false;
+    if (view.to !== null && year > view.to) return false;
+    if (view.tags.length > 0) {
+      const tags = withBroadTags(concert.tags);
+      if (!view.tags.every((id) => tags.has(id))) return false;
+    }
+    if (words.length === 0) return true;
+    const text = normalise(`${concert.artistName ?? ""} ${concert.title}`);
+    return words.every((word) => text.includes(word));
+  });
+
+  const sizeCounts = new Map<GroupSize, number>();
+  for (const { groupSize } of anySize) {
+    sizeCounts.set(groupSize, (sizeCounts.get(groupSize) ?? 0) + 1);
+  }
+
+  const found = view.size
+    ? anySize.filter((concert) => concert.groupSize === view.size)
+    : anySize;
+
+  return {
+    concerts: [...found].sort(COMPARE[view.sort]),
+    tagCounts: countTags(found),
+    sizeCounts,
+  };
+}
+
+/** The tags for the open concert. "Keys" adds nothing beside "Piano", so it is left out. */
+export function tagsToShow(ids: string[]): Tag[] {
+  const tags = TAGS.filter((tag) => ids.includes(tag.id));
+  return tags.filter(
+    ({ id }) =>
+      id === LEAD_VOCALS ||
+      !tags.some((other) => other.id !== id && other.broad === id),
+  );
+}
