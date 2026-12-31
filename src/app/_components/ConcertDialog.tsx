@@ -1,10 +1,14 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+
 import { ConcertCard } from "~/app/_components/ConcertCard";
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
 import { type Concert, tagsToShow } from "~/lib/browse";
 import { formatDate, formatDuration, formatViews } from "~/lib/format";
+import { cn } from "~/lib/utils";
 import { type Tag } from "~/lib/vocabulary";
 import { api } from "~/trpc/react";
 
@@ -120,6 +124,25 @@ function TagList({
 }
 
 function Description({ id }: { id: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex items-center gap-1 text-sm font-semibold hover:underline"
+      >
+        {isOpen ? "Hide description" : "Show description"}
+        <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
+      </button>
+      {/* Not rendered while it is closed, so it loads only for visitors who want it. */}
+      {isOpen && <DescriptionText id={id} />}
+    </div>
+  );
+}
+
+function DescriptionText({ id }: { id: string }) {
   const { data, isError, isFetching, refetch } = api.video.description.useQuery(
     { id },
     { staleTime: Infinity, retry: 1 },
