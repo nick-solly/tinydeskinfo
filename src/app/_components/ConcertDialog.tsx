@@ -67,7 +67,7 @@ export function ConcertDialog({
           </p>
         )}
         {similar.length > 0 && (
-          <section className="min-w-0 space-y-3 border-t pt-4">
+          <section className="min-w-0 space-y-3 border-y py-4">
             <div>
               <h3 className="font-bold">More like this</h3>
               {/* YouTube asks for a clear notice beside data that is not its own (III.E.4.h). */}
