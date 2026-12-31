@@ -1,0 +1,111 @@
+"use client";
+
+import { Modal } from "~/app/_components/Modal";
+import { Button } from "~/app/_components/ui/button";
+import { type Concert, tagsToShow } from "~/lib/browse";
+import { formatDuration, formatViews } from "~/lib/format";
+import { type Tag } from "~/lib/vocabulary";
+import { api } from "~/trpc/react";
+
+type ConcertDialogProps = {
+  concert: Concert;
+  onClose: () => void;
+  onTag: (id: string) => void;
+};
+
+export function ConcertDialog({ concert, onClose, onTag }: ConcertDialogProps) {
+  const tags = tagsToShow(concert.tags);
+
+  return (
+    <Modal
+      title={concert.artistName ?? concert.title}
+      onClose={onClose}
+      className="sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-4xl sm:rounded-lg"
+    >
+      <iframe
+        src={`https://www.youtube-nocookie.com/embed/${concert.id}`}
+        title={concert.title}
+        allow="encrypted-media; fullscreen; picture-in-picture; web-share"
+        // YouTube refuses to play without the address of this site.
+        referrerPolicy="strict-origin-when-cross-origin"
+        className="aspect-video w-full bg-black"
+      />
+      <div className="grid gap-4 p-4 sm:p-6">
+        <p className="text-sm text-muted-foreground">
+          {concert.date} · {formatViews(concert.viewCount)} ·{" "}
+          {formatDuration(concert.duration)} ·{" "}
+          <a
+            href={`https://www.youtube.com/watch?v=${concert.id}`}
+            target="_blank"
+            className="underline"
+          >
+            Watch on YouTube
+          </a>
+        </p>
+        <TagList
+          tags={tags.filter(({ facet }) => facet === "genre")}
+          onTag={onTag}
+        />
+        <TagList
+          tags={tags.filter(({ facet }) => facet === "instrument")}
+          onTag={onTag}
+        />
+        {!concert.instrumentsComplete && (
+          <p className="text-sm text-muted-foreground">
+            This list of instruments may be incomplete.
+          </p>
+        )}
+        <Description id={concert.id} />
+      </div>
+    </Modal>
+  );
+}
+
+function TagList({
+  tags,
+  onTag,
+}: {
+  tags: Tag[];
+  onTag: (id: string) => void;
+}) {
+  if (tags.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {tags.map(({ id, label }) => (
+        <li key={id}>
+          <button
+            type="button"
+            onClick={() => onTag(id)}
+            className="rounded-full border px-3 py-0.5 text-sm hover:bg-accent"
+          >
+            {label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Description({ id }: { id: string }) {
+  const { data, isError, isFetching, refetch } = api.video.description.useQuery(
+    { id },
+    { staleTime: Infinity, retry: 1 },
+  );
+
+  if (data !== undefined) {
+    return <p className="whitespace-pre-line break-words text-sm">{data}</p>;
+  }
+  if (isError && !isFetching) {
+    return (
+      <p className="flex items-center gap-3 text-sm">
+        The description did not load.
+        <Button variant="outline" size="sm" onClick={() => refetch()}>
+          Try again
+        </Button>
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-muted-foreground">Loading the description...</p>
+  );
+}
