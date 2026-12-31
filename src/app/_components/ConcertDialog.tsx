@@ -38,7 +38,7 @@ export function ConcertDialog({
       title={concert.artistName ?? concert.title}
       onClose={onClose}
       className={cn(
-        "sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-4xl sm:rounded-lg",
+        "sm:m-auto sm:h-fit sm:max-h-[90dvh] sm:max-w-4xl sm:rounded-lg",
         hasSimilar && "lg:max-w-6xl",
       )}
     >
