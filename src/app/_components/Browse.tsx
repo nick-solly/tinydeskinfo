@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontal, X } from "lucide-react";
+import { Dices, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -89,6 +89,14 @@ export function BrowseView({
     );
   };
 
+  const openRandom = () => {
+    // A second fast click would choose another concert and add a second step.
+    if (now().concert !== null) return;
+    const found = browse(concerts, now()).concerts;
+    const concert = found[Math.floor(Math.random() * found.length)];
+    if (concert) openConcert(concert.id, 1);
+  };
+
   const openSimilar = (id: string) => {
     const steps = stepsFromGrid();
     openConcert(id, steps === undefined ? undefined : steps + 1);
@@ -136,17 +144,32 @@ export function BrowseView({
       </aside>
       <div className="grid min-w-0 flex-1 content-start gap-4 lg:py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Search
-            search={view.search}
-            onSearch={(search) =>
-              // Not history.state: Next.js ignores a call that contains its own state.
-              window.history.replaceState(
-                null,
-                "",
-                viewUrl({ ...now(), search }),
-              )
-            }
-          />
+          <div className="flex w-full gap-2 sm:w-auto sm:flex-1">
+            <Search
+              search={view.search}
+              onSearch={(search) =>
+                // Not history.state: Next.js ignores a call that contains its own state.
+                window.history.replaceState(
+                  null,
+                  "",
+                  viewUrl({ ...now(), search }),
+                )
+              }
+            />
+            <Button
+              variant="outline"
+              aria-label="I'm feeling fortuitous"
+              title="Open a random concert from these results"
+              disabled={result.concerts.length === 0}
+              onClick={openRandom}
+              className="w-9 shrink-0 px-0 md:w-auto md:px-4"
+            >
+              <Dices />
+              <span className="hidden md:inline">
+                I&apos;m feeling fortuitous
+              </span>
+            </Button>
+          </div>
           <Button
             variant="outline"
             className="lg:hidden"

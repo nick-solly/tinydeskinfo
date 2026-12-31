@@ -31,6 +31,9 @@ next-env.d.ts
 /docs/handoffs/
 /docs/moai/
 
+# worktrees of Claude Code
+/.claude/worktrees/
+
 # misc
 .DS_Store
 *.pem
