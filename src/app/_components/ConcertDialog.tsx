@@ -70,14 +70,20 @@ export function ConcertDialog({
               Watch on YouTube
             </a>
           </p>
-          <TagList
-            tags={tags.filter(({ facet }) => facet === "genre")}
-            onTag={onTag}
-          />
-          <TagList
-            tags={tags.filter(({ facet }) => facet === "instrument")}
-            onTag={onTag}
-          />
+          {tags.length > 0 && (
+            // On a phone, one line that scrolls sideways, up to the edges of the screen. The vertical
+            // padding leaves space for the focus ring, which overflow would cut.
+            <div className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 sm:m-0 sm:grid sm:gap-4 sm:overflow-visible sm:p-0">
+              <TagList
+                tags={tags.filter(({ facet }) => facet === "genre")}
+                onTag={onTag}
+              />
+              <TagList
+                tags={tags.filter(({ facet }) => facet === "instrument")}
+                onTag={onTag}
+              />
+            </div>
+          )}
           {!concert.instrumentsComplete && (
             <p className="text-sm text-muted-foreground">
               This list of instruments may be incomplete.
@@ -124,7 +130,7 @@ function TagList({
 }) {
   if (tags.length === 0) return null;
   return (
-    <ul className="flex flex-wrap gap-2">
+    <ul className="flex shrink-0 gap-2 sm:flex-wrap">
       {tags.map(({ id, label }) => (
         <li key={id}>
           <button
