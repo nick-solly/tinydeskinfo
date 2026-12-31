@@ -60,6 +60,13 @@
   * {
     @apply border-border;
   }
+  /* The page does not scroll behind an open window, and does not move sideways. */
+  html {
+    scrollbar-gutter: stable;
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
   body {
     @apply bg-background text-foreground;
   }
