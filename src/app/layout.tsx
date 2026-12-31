@@ -21,15 +21,15 @@ export default function RootLayout({
     <html lang="en" className={`${GeistSans.variable}`}>
       <body>
         <TRPCReactProvider>
-          <div className="flex min-h-screen flex-col items-center bg-white bg-[radial-gradient(ellipse_80%_80%_at_50%_80%,rgba(128,128,128,0.3),rgba(255,255,255,0))]">
-            <div className="container flex flex-col items-center justify-center gap-12 px-4 py-16">
-              <h1 className="text-5xl font-extrabold tracking-tight sm:text-[5rem]">
+          <div className="min-h-screen bg-white bg-[radial-gradient(ellipse_80%_80%_at_50%_80%,rgba(128,128,128,0.3),rgba(255,255,255,0))]">
+            <div className="container mx-auto flex flex-col gap-6 px-4 py-6">
+              <h1 className="self-start text-2xl font-extrabold tracking-tight sm:text-3xl">
                 <Link href="/" className="flex items-center gap-2">
-                  <Logo />
-                  <div>tiny desk concerts</div>
+                  <Logo className="h-12 w-4" />
+                  tiny desk concerts
                 </Link>
               </h1>
-              <main className="container">{children}</main>
+              <main>{children}</main>
               <Footer />
             </div>
           </div>
