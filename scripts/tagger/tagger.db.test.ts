@@ -19,7 +19,7 @@ import { isLocalDatabase } from "./safety.ts";
 import type { Review } from "./score.ts";
 import {
   connect,
-  deleteImageTags,
+  deleteTags,
   loadCandidates,
   requireConcert,
   saveCorrection,
@@ -179,6 +179,22 @@ describe.skipIf(!url)("tagger with a database", () => {
       .where(eq(videos.id, "video-00001"));
     await run({ "video-00001": { tags: [] } });
     expect(asked).toHaveLength(2);
+    expect(await loadTags("video-00001")).toEqual([]);
+  });
+
+  test("a later run replaces the genres that the model knows", async () => {
+    const known = (tag: string): Partial<Answer> => ({
+      tags: [{ tag, source: "knowledge", evidence: "a known artist" }],
+    });
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({ "video-00001": known("rock") });
+    await run({ "video-00001": known("rock") }, { all: true });
+    expect(await loadTags("video-00001")).toEqual(["rock/knowledge/accepted"]);
+
+    await run({ "video-00001": known("pop") }, { all: true });
+    expect(await loadTags("video-00001")).toEqual(["pop/knowledge/accepted"]);
+
+    await deleteTags(connection.db, "knowledge");
     expect(await loadTags("video-00001")).toEqual([]);
   });
 
@@ -481,7 +497,7 @@ describe.skipIf(!url)("tagger with a database", () => {
   test("image tags can be deleted alone", async () => {
     await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
     await run({});
-    await deleteImageTags(connection.db);
+    await deleteTags(connection.db, "image");
     expect(await loadTags("video-00001")).toEqual(["cello/text/accepted"]);
   });
 

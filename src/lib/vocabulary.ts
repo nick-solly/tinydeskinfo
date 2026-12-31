@@ -6,52 +6,33 @@ export type Tag = {
   facet: Facet;
   /** Id of the broad tag. A broad tag points to itself. */
   broad: string;
+  /** Only for genres: what belongs to it. */
+  includes?: string;
+};
+
+/** Genres have one level. The text says what belongs to the genre, and helps the model to choose. */
+const GENRES: Record<string, string> = {
+  Rock: "indie rock, alternative, punk, metal, psychedelic",
+  Pop: "indie pop, synth-pop, K-pop",
+  "Hip-hop": "rap, trap",
+  "R&B and soul": "R&B, soul, neo-soul, funk",
+  Jazz: "vocal jazz, big band, fusion",
+  Classical: "chamber, choral, opera, contemporary classical",
+  "Folk and Americana": "folk, bluegrass, Celtic, acoustic singer-songwriters",
+  Country: "classic and modern country, honky-tonk",
+  Blues: "electric and acoustic blues",
+  Electronic: "house, techno, ambient",
+  Latin: "salsa, cumbia, reggaeton, regional Mexican, bossa nova, Latin pop",
+  Gospel: "gospel and other church music",
+  Reggae: "dancehall, ska, dub",
+  African: "Afrobeats, Afrobeat, amapiano, highlife, desert blues",
+  "Global traditional":
+    "traditional music that no other genre covers, such as Persian, Arabic, Indian classical, flamenco, klezmer",
+  Experimental: "avant-garde, noise, music that fits no other genre",
+  "Musical theatre": "songs from musicals",
 };
 
 /** Broad label, then its specific labels. */
-const GENRES: Record<string, string[]> = {
-  Rock: ["Indie rock", "Alternative", "Punk", "Metal", "Psychedelic"],
-  Pop: ["Indie pop", "Synth-pop", "K-pop"],
-  "Hip-hop": [],
-  "R&B and soul": ["R&B", "Soul", "Neo-soul", "Funk"],
-  Jazz: ["Vocal jazz", "Big band", "Jazz fusion"],
-  Classical: ["Chamber", "Choral", "Opera", "Contemporary classical"],
-  "Folk and Americana": [
-    "Singer-songwriter",
-    "Americana",
-    "Bluegrass",
-    "Celtic",
-  ],
-  Country: [],
-  Blues: [],
-  Electronic: ["House", "Ambient"],
-  Latin: [
-    "Salsa",
-    "Cumbia",
-    "Reggaeton",
-    "Regional Mexican",
-    "Bossa nova",
-    "Samba",
-    "Son cubano",
-    "Tango",
-    "Latin pop",
-  ],
-  Gospel: [],
-  Reggae: ["Dancehall", "Ska", "Dub"],
-  African: ["Afrobeats", "Afrobeat", "Amapiano", "Highlife", "Desert blues"],
-  "Global traditional": [
-    "Flamenco",
-    "Fado",
-    "Klezmer",
-    "Balkan",
-    "Arabic",
-    "Gnawa",
-    "Indian classical",
-  ],
-  Experimental: [],
-  "Musical theatre": [],
-};
-
 const INSTRUMENTS: Record<string, string[]> = {
   Vocals: ["Backing vocals", "Choir"],
   "Guitar family": [
@@ -110,22 +91,22 @@ function toId(label: string) {
     .replaceAll(/[^a-z]+/g, "-");
 }
 
-function toTags(facet: Facet, groups: Record<string, string[]>): Tag[] {
-  return Object.entries(groups).flatMap(([broadLabel, labels]) => {
-    const broad = toId(broadLabel);
-    return [broadLabel, ...labels].map((label) => ({
+const genres = Object.entries(GENRES).map(([label, includes]): Tag => {
+  const id = toId(label);
+  return { id, label, facet: "genre", broad: id, includes };
+});
+
+const instruments = Object.entries(INSTRUMENTS).flatMap(
+  ([broadLabel, labels]) =>
+    [broadLabel, ...labels].map((label): Tag => ({
       id: toId(label),
       label,
-      facet,
-      broad,
-    }));
-  });
-}
+      facet: "instrument",
+      broad: toId(broadLabel),
+    })),
+);
 
-export const TAGS: Tag[] = [
-  ...toTags("genre", GENRES),
-  ...toTags("instrument", INSTRUMENTS),
-];
+export const TAGS: Tag[] = [...genres, ...instruments];
 
 const TAGS_BY_ID = new Map(TAGS.map((tag) => [tag.id, tag]));
 

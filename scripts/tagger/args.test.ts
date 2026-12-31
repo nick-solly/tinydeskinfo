@@ -65,6 +65,10 @@ test.each([
     },
   ],
   [["delete-image-tags"], { command: "delete-image-tags", ...NO_CHANGE }],
+  [
+    ["delete-knowledge-tags"],
+    { command: "delete-knowledge-tags", ...NO_CHANGE },
+  ],
 ])("reads %j", (argv, expected) => {
   expect(parseCommand(argv)).toEqual(expected);
 });

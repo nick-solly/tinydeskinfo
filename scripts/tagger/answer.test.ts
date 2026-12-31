@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { readAnswer, type Answer, type AnswerTag } from "./answer.ts";
 
-function tag(id: string, source: "text" | "image" = "text"): AnswerTag {
+function tag(id: string, source: AnswerTag["source"] = "text"): AnswerTag {
   return { tag: id, source, evidence: "evidence" };
 }
 
@@ -28,9 +28,9 @@ test("keeps valid tags", () => {
 });
 
 test("removes repeated tags, and a broad tag next to its specific tag", () => {
-  const tags = [tag("latin"), tag("cumbia"), tag("cumbia"), tag("bass")];
+  const tags = [tag("strings"), tag("cello"), tag("cello"), tag("bass")];
   expect(readAnswer(message({ tags }), "desk").tags).toEqual([
-    tag("cumbia"),
+    tag("cello"),
     tag("bass"),
   ]);
 });
@@ -46,7 +46,7 @@ test("a type from a rule replaces the type from the model", () => {
 });
 
 test("a type that visitors cannot see has no tags", () => {
-  const answer = message({ type: "compilation", tags: [tag("cumbia")] });
+  const answer = message({ type: "compilation", tags: [tag("latin")] });
   expect(readAnswer(answer, null).tags).toEqual([]);
 });
 
@@ -59,8 +59,39 @@ test("keeps the concert date only for archive videos", () => {
 });
 
 test("refuses more than three broad genres", () => {
-  const tags = ["punk", "salsa", "jazz", "blues"].map((id) => tag(id));
+  const tags = ["rock", "latin", "jazz", "blues"].map((id) => tag(id));
   expect(() => readAnswer(message({ tags }), "desk")).toThrow("Too many");
+});
+
+test("keeps a genre that the model knows, but only without text evidence", () => {
+  const tags = [
+    tag("rock", "knowledge"),
+    tag("pop", "knowledge"),
+    tag("pop", "text"),
+  ];
+  expect(readAnswer(message({ tags }), "desk").tags).toEqual([
+    tag("rock", "knowledge"),
+    tag("pop", "text"),
+  ]);
+});
+
+test("drops an instrument that is only knowledge", () => {
+  const tags = [tag("drums", "knowledge"), tag("cello")];
+  expect(readAnswer(message({ tags }), "desk").tags).toEqual([tag("cello")]);
+});
+
+test("drops known genres above three, and never a genre from the text", () => {
+  const tags = [
+    tag("rock", "knowledge"),
+    tag("pop", "knowledge"),
+    tag("jazz"),
+    tag("blues"),
+  ];
+  expect(readAnswer(message({ tags }), "desk").tags).toEqual([
+    tag("rock", "knowledge"),
+    tag("jazz"),
+    tag("blues"),
+  ]);
 });
 
 test("refuses a tag that is not in the vocabulary", () => {
@@ -82,8 +113,8 @@ test("drops a genre that has only image evidence, before counting genres", () =>
     readAnswer(message({ tags: [tag("hip-hop", "text")] }), "desk").tags,
   ).toEqual([tag("hip-hop")]);
   const tags = [
-    tag("punk"),
-    tag("salsa"),
+    tag("rock"),
+    tag("latin"),
     tag("jazz"),
     tag("hip-hop", "image"),
   ];

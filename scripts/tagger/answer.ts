@@ -21,7 +21,7 @@ export const AnswerSchema = z.object({
   tags: z.array(
     z.object({
       tag: z.enum(TAGS.map((tag) => tag.id)),
-      source: z.enum(["text", "image"]),
+      source: z.enum(["text", "image", "knowledge"]),
       evidence: z.string(),
     }),
   ),
@@ -53,14 +53,9 @@ export function readAnswer(
   const type = knownType ?? answer.type;
   const tags = isVisible(type) ? cleanTags(answer.tags) : [];
 
-  const broadGenres = new Set(
-    tags
-      .map(({ tag }) => findTag(tag)!)
-      .filter((tag) => tag.facet === "genre")
-      .map((tag) => tag.broad),
-  );
-  if (broadGenres.size > 3) {
-    throw new Error(`Too many genres: ${[...broadGenres].join(", ")}`);
+  const genres = new Set(tags.filter(isGenre).map(({ tag }) => tag));
+  if (genres.size > MAX_GENRES) {
+    throw new Error(`Too many genres: ${[...genres].join(", ")}`);
   }
 
   return {
@@ -81,19 +76,41 @@ export function readAnswer(
   };
 }
 
+const MAX_GENRES = 3;
+
+const isGenre = ({ tag }: AnswerTag) => findTag(tag)!.facet === "genre";
+
 /**
- * One row per tag and source. Genres need text evidence, so image genres are dropped.
+ * One row per tag and source. A genre comes from the text, or from what the model knows about the
+ * artist. An instrument comes from the text or an image. Everything else is dropped. A known genre
+ * is also dropped when the text supports it, or when there would be too many genres.
  * A broad tag is removed when one of its specific tags is present with text evidence,
  * or when both are from the image. Image tags can be deleted later, so an image tag
  * must not remove a broad tag that has text evidence.
  */
 function cleanTags(tags: AnswerTag[]): AnswerTag[] {
+  const textGenres = new Set(
+    tags
+      .filter((tag) => isGenre(tag) && tag.source === "text")
+      .map(({ tag }) => tag),
+  );
+  const knownGenres = new Set(
+    tags
+      .filter((tag) => isGenre(tag) && tag.source === "knowledge")
+      .map(({ tag }) => tag)
+      .filter((tag) => !textGenres.has(tag)),
+  );
+  const allowedKnown = [...knownGenres].slice(
+    0,
+    Math.max(0, MAX_GENRES - textGenres.size),
+  );
   const unique = new Map(
     tags
-      .filter(
-        ({ tag, source }) =>
-          source === "text" || findTag(tag)!.facet !== "genre",
-      )
+      .filter((tag) => {
+        if (tag.source === "text") return true;
+        if (tag.source === "image") return !isGenre(tag);
+        return allowedKnown.includes(tag.tag);
+      })
       .map((tag) => [
         `${tag.tag}/${tag.source}`,
         { ...tag, evidence: tag.evidence.slice(0, 200) },
