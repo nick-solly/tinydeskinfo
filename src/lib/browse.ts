@@ -28,6 +28,7 @@ export const SORTS = [
   { id: "newest", label: "Newest" },
   { id: "oldest", label: "Oldest" },
   { id: "views", label: "Most viewed" },
+  { id: "least-viewed", label: "Least viewed" },
   { id: "longest", label: "Longest" },
 ] as const;
 export type Sort = (typeof SORTS)[number]["id"];
@@ -170,6 +171,7 @@ const COMPARE: Record<Sort, (a: Concert, b: Concert) => number> = {
   newest: (a, b) => byDate(b, a) || byId(a, b),
   oldest: (a, b) => byDate(a, b) || byId(a, b),
   views: (a, b) => b.viewCount - a.viewCount || byId(a, b),
+  "least-viewed": (a, b) => a.viewCount - b.viewCount || byId(a, b),
   longest: (a, b) => b.duration - a.duration || byId(a, b),
 };
 
