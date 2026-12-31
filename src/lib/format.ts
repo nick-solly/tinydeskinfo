@@ -11,6 +11,28 @@ export function formatConcerts(count: number): string {
   return `${whole.format(count)} ${count === 1 ? "concert" : "concerts"}`;
 }
 
+// Not Intl: British English writes "Sept", with four letters.
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** "2026-01-01" becomes "01-Jan-2026". */
+export function formatDate(date: string): string {
+  const [year, month, day] = date.split("-");
+  return `${day}-${MONTHS[Number(month) - 1]}-${year}`;
+}
+
 /** 958 becomes "15:58". */
 export function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);

@@ -3,7 +3,7 @@
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
 import { type Concert, tagsToShow } from "~/lib/browse";
-import { formatDuration, formatViews } from "~/lib/format";
+import { formatDate, formatDuration, formatViews } from "~/lib/format";
 import { type Tag } from "~/lib/vocabulary";
 import { api } from "~/trpc/react";
 
@@ -32,7 +32,7 @@ export function ConcertDialog({ concert, onClose, onTag }: ConcertDialogProps) {
       />
       <div className="grid gap-4 p-4 sm:p-6">
         <p className="text-sm text-muted-foreground">
-          {concert.date} · {formatViews(concert.viewCount)} ·{" "}
+          {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
           {formatDuration(concert.duration)} ·{" "}
           <a
             href={`https://www.youtube.com/watch?v=${concert.id}`}

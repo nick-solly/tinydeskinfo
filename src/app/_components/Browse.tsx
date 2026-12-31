@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ConcertDialog } from "~/app/_components/ConcertDialog";
 import { ConcertGrid } from "~/app/_components/ConcertGrid";
 import { Filters } from "~/app/_components/Filters";
+import { Footer } from "~/app/_components/Footer";
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
 import { Input } from "~/app/_components/ui/input";
@@ -45,6 +46,7 @@ export function BrowseView({
   view: View;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
   const totals = useMemo(() => countTags(concerts), [concerts]);
   const years = useMemo(() => yearsOf(concerts), [concerts]);
   const result = useMemo(() => browse(concerts, view), [concerts, view]);
@@ -54,8 +56,14 @@ export function BrowseView({
   const now = () =>
     parseView(new URLSearchParams(window.location.search), years);
 
-  const change = (update: (view: View) => View) =>
+  const change = (update: (view: View) => View) => {
+    // The new result starts at the first cards again. Before pushState, so that Back also returns to
+    // the top. Not if the top is visible, because the panel would move under the mouse.
+    if (top.current && top.current.getBoundingClientRect().top < 0) {
+      top.current.scrollIntoView({ behavior: "instant" });
+    }
     window.history.pushState(null, "", viewUrl(update(now())));
+  };
 
   const openConcert = (id: string) =>
     window.history.pushState(
@@ -80,10 +88,8 @@ export function BrowseView({
     }
   };
 
-  const showOnlyTag = (id: string) => {
+  const showOnlyTag = (id: string) =>
     change(({ sort }) => ({ ...EMPTY_VIEW, sort, tags: [id] }));
-    window.scrollTo(0, 0);
-  };
 
   const filters = (
     <Filters
@@ -96,9 +102,14 @@ export function BrowseView({
   );
 
   return (
-    <div className="flex gap-8">
-      <aside className="hidden w-60 shrink-0 lg:sticky lg:top-0 lg:block lg:max-h-screen lg:self-start lg:overflow-y-auto lg:py-4">
-        {filters}
+    <div ref={top} className="flex scroll-mt-4 gap-8 lg:scroll-mt-0">
+      {/* 6rem is the header, so that the end of the panel is also visible at the top of the page. */}
+      <aside className="hidden w-60 shrink-0 lg:sticky lg:top-0 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:self-start">
+        <div className="min-h-0 overflow-y-auto overscroll-contain py-4">
+          {filters}
+        </div>
+        {/* The footer of the page is hard to reach, because the grid adds cards above it. */}
+        <Footer className="items-start border-t py-3 text-left text-xs" />
       </aside>
       <div className="grid min-w-0 flex-1 content-start gap-4 lg:py-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -170,6 +181,7 @@ export function BrowseView({
           className="lg:hidden"
         >
           <div className="p-4">{filters}</div>
+          <Footer className="border-t p-4 text-xs" />
           <form
             method="dialog"
             className="sticky bottom-0 border-t bg-background p-4"

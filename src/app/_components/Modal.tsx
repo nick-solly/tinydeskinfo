@@ -60,7 +60,9 @@ export function Modal({ title, onClose, className, children }: ModalProps) {
             <X className="size-5" />
           </button>
         </form>
-        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {children}
+        </div>
       </div>
     </dialog>
   );
