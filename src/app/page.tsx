@@ -1,9 +1,17 @@
-import { columns } from "~/app/_components/Columns";
-import { DataTable } from "~/app/_components/DataTable";
-import { getVideos } from "~/lib/videos";
+import { Suspense } from "react";
+
+import { Browse, BrowseView } from "~/app/_components/Browse";
+import { EMPTY_VIEW } from "~/lib/browse";
+import { getConcerts } from "~/lib/concerts";
 
 export default async function Home() {
-  const data = await getVideos();
+  const concerts = await getConcerts();
 
-  return <DataTable columns={columns} data={data} />;
+  // This page is static, so only the browser knows the filters in the URL. The fallback puts the
+  // unfiltered page in the first HTML.
+  return (
+    <Suspense fallback={<BrowseView concerts={concerts} view={EMPTY_VIEW} />}>
+      <Browse concerts={concerts} />
+    </Suspense>
+  );
 }
