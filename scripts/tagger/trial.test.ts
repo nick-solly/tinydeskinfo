@@ -115,6 +115,21 @@ test("a broad tag is not missing when a specific one was given", () => {
   expect(scoreModel(answers, broad, "instrument").missing).toBe(0);
 });
 
+test("vocals are missing when the model gave only backing vocals", () => {
+  const sung = { a: { verdicts: { vocals: "right" as const }, missing: [] } };
+  const answers = { a: answer([["backing-vocals", "text"]]) };
+  expect(scoreModel(answers, sung, "instrument").missing).toBe(1);
+});
+
+test("names reviewed tags that the vocabulary does not have", () => {
+  const old = {
+    a: { verdicts: { soul: "right" as const }, missing: ["punk", "flute"] },
+  };
+  expect(formatScores({}, old)).toEqual([
+    "Ignored in the review, because the vocabulary does not have them: soul, punk",
+  ]);
+});
+
 test("a video without an answer from the model is not scored", () => {
   expect(scoreModel({}, review, "instrument")).toEqual({
     right: 0,

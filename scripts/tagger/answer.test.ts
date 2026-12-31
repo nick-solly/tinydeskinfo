@@ -35,6 +35,11 @@ test("removes repeated tags, and a broad tag next to its specific tag", () => {
   ]);
 });
 
+test("keeps the lead vocals next to backing vocals or a choir", () => {
+  const tags = [tag("vocals"), tag("backing-vocals"), tag("choir", "image")];
+  expect(readAnswer(message({ tags }), "desk").tags).toEqual(tags);
+});
+
 test("cuts long evidence to 200 characters", () => {
   const tags = [{ ...tag("cello"), evidence: "x".repeat(300) }];
   const answer = readAnswer(message({ tags }), "desk");

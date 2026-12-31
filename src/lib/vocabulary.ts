@@ -28,9 +28,15 @@ const GENRES: Record<string, string> = {
   African: "Afrobeats, Afrobeat, amapiano, highlife, desert blues",
   "Global traditional":
     "traditional music that no other genre covers, such as Persian, Arabic, Indian classical, flamenco, klezmer",
-  Experimental: "avant-garde, noise, music that fits no other genre",
+  Experimental: "avant-garde, noise, sound art",
   "Musical theatre": "songs from musicals",
 };
+
+/**
+ * The lead singer. This broad tag stays next to its specific tags, because backing vocals or a choir do
+ * not say whether there is a lead singer.
+ */
+export const LEAD_VOCALS = "vocals";
 
 /** Broad label, then its specific labels. */
 const INSTRUMENTS: Record<string, string[]> = {

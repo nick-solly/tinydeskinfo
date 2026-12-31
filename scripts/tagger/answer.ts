@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 
-import { findTag, TAGS } from "../../src/lib/vocabulary.ts";
+import { findTag, LEAD_VOCALS, TAGS } from "../../src/lib/vocabulary.ts";
 import {
   CONCERT_TYPES,
   GROUP_SIZES,
@@ -86,7 +86,7 @@ const isGenre = ({ tag }: AnswerTag) => findTag(tag)!.facet === "genre";
  * is also dropped when the text supports it, or when there would be too many genres.
  * A broad tag is removed when one of its specific tags is present with text evidence,
  * or when both are from the image. Image tags can be deleted later, so an image tag
- * must not remove a broad tag that has text evidence.
+ * must not remove a broad tag that has text evidence. The lead vocals always stay.
  */
 function cleanTags(tags: AnswerTag[]): AnswerTag[] {
   const textGenres = new Set(
@@ -119,7 +119,7 @@ function cleanTags(tags: AnswerTag[]): AnswerTag[] {
   const kept = [...unique.values()];
   const specific = kept.filter(({ tag }) => findTag(tag)!.broad !== tag);
   return kept.filter(({ tag, source }) => {
-    if (findTag(tag)!.broad !== tag) return true;
+    if (tag === LEAD_VOCALS || findTag(tag)!.broad !== tag) return true;
     return !specific.some(
       (child) =>
         findTag(child.tag)!.broad === tag &&
