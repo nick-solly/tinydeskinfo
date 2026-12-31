@@ -7,10 +7,10 @@ export default function Privacy() {
     <article className="mx-auto grid max-w-prose gap-4">
       <h2 className="text-2xl font-bold">Privacy</h2>
       <p>
-        This site has no accounts, sets no cookies and uses no analytics. Our
-        hosting provider, Vercel, keeps standard server logs, which can include
-        your IP address. We collect no other information about you. We do not
-        sell information or share it with anyone else.
+        This site has no accounts, sets no cookies of its own and uses no
+        analytics. Our hosting provider, Vercel, keeps standard server logs,
+        which can include your IP address. We collect no other information about
+        you. We do not sell information or share it with anyone else.
       </p>
       <p>
         This site uses YouTube API Services to get and store public information
@@ -27,7 +27,14 @@ export default function Privacy() {
         explains how Google uses data.
       </p>
       <p>
-        Links to videos open YouTube. By using this site, you agree to the{" "}
+        Pictures and videos on this site come from YouTube. When you open a page
+        with concerts, your browser loads pictures from Google, so Google
+        receives your IP address. When you open a concert, your browser also
+        loads the YouTube player, in YouTube&apos;s privacy-enhanced mode. If
+        you play a video, YouTube can store information in your browser.
+      </p>
+      <p>
+        By using this site, you agree to the{" "}
         <a
           href="https://www.youtube.com/t/terms"
           className="underline"
