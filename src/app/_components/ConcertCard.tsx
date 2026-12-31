@@ -1,13 +1,21 @@
 import { type Concert } from "~/lib/browse";
 import { formatDate, formatDuration, formatViews } from "~/lib/format";
+import { cn } from "~/lib/utils";
 
 type ConcertCardProps = {
   concert: Concert;
   href: string;
   onOpen: (id: string) => void;
+  /** From the `lg` width, the text is beside the picture and not below it. */
+  asRow?: boolean;
 };
 
-export function ConcertCard({ concert, href, onOpen }: ConcertCardProps) {
+export function ConcertCard({
+  concert,
+  href,
+  onOpen,
+  asRow = false,
+}: ConcertCardProps) {
   return (
     <a
       href={href}
@@ -17,7 +25,10 @@ export function ConcertCard({ concert, href, onOpen }: ConcertCardProps) {
         event.preventDefault();
         onOpen(concert.id);
       }}
-      className="group block"
+      className={cn(
+        "group block",
+        asRow && "lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)] lg:gap-3",
+      )}
     >
       <div className="relative">
         {/* YouTube already sends a small picture, so Vercel does not need to process it. */}
@@ -34,14 +45,22 @@ export function ConcertCard({ concert, href, onOpen }: ConcertCardProps) {
           {formatDuration(concert.duration)}
         </span>
       </div>
-      <div className="mt-2 truncate font-semibold group-hover:underline">
-        {concert.artistName ?? concert.title}
-      </div>
-      <div className="text-sm text-muted-foreground">
-        <span className="whitespace-nowrap">{formatDate(concert.date)}</span> ·{" "}
-        <span className="whitespace-nowrap">
-          {formatViews(concert.viewCount)}
-        </span>
+      <div className={cn("mt-2", asRow && "lg:mt-0")}>
+        <div
+          className={cn(
+            "truncate font-semibold group-hover:underline",
+            asRow && "lg:line-clamp-2 lg:whitespace-normal",
+          )}
+        >
+          {concert.artistName ?? concert.title}
+        </div>
+        <div className="text-sm text-muted-foreground">
+          <span className="whitespace-nowrap">{formatDate(concert.date)}</span>{" "}
+          ·{" "}
+          <span className="whitespace-nowrap">
+            {formatViews(concert.viewCount)}
+          </span>
+        </div>
       </div>
     </a>
   );
