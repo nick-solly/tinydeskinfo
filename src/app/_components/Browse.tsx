@@ -26,7 +26,17 @@ import {
   yearsOf,
 } from "~/lib/browse";
 import { formatConcerts } from "~/lib/format";
+import { similarConcerts } from "~/lib/similar";
 import { findTag } from "~/lib/vocabulary";
+
+/**
+ * How many steps back the grid is. Not set if the visitor came with a link to a concert, because then
+ * there is no grid to go back to.
+ */
+function stepsFromGrid(): number | undefined {
+  const state = window.history.state as { stepsFromGrid?: number } | null;
+  return state?.stepsFromGrid;
+}
 
 /** The page for the filters in the URL. */
 export function Browse({ concerts }: { concerts: Concert[] }) {
@@ -51,6 +61,10 @@ export function BrowseView({
   const years = useMemo(() => yearsOf(concerts), [concerts]);
   const result = useMemo(() => browse(concerts, view), [concerts, view]);
   const opened = concerts.find(({ id }) => id === view.concert);
+  const similar = useMemo(
+    () => (opened ? similarConcerts(concerts, opened) : []),
+    [concerts, opened],
+  );
 
   /** The URL is always up to date. `view` can be late, for example after two fast clicks. */
   const now = () =>
@@ -65,21 +79,28 @@ export function BrowseView({
     window.history.pushState(null, "", viewUrl(update(now())));
   };
 
-  const openConcert = (id: string) =>
+  const openConcert = (id: string, steps: number | undefined) => {
+    // A second fast click must not add a second step.
+    if (now().concert === id) return;
     window.history.pushState(
-      { openedFromGrid: true },
+      { stepsFromGrid: steps },
       "",
       viewUrl({ ...now(), concert: id }),
     );
+  };
+
+  const openSimilar = (id: string) => {
+    const steps = stepsFromGrid();
+    openConcert(id, steps === undefined ? undefined : steps + 1);
+  };
 
   const closeConcert = () => {
     // The Back button already closed it.
     if (now().concert === null) return;
-    const state = window.history.state as { openedFromGrid?: boolean } | null;
-    if (state?.openedFromGrid) {
-      window.history.back();
+    const steps = stepsFromGrid();
+    if (steps !== undefined) {
+      window.history.go(-steps);
     } else {
-      // The visitor came with a link to this concert, so there is no grid to go back to.
       window.history.replaceState(
         null,
         "",
@@ -90,6 +111,8 @@ export function BrowseView({
 
   const showOnlyTag = (id: string) =>
     change(({ sort }) => ({ ...EMPTY_VIEW, sort, tags: [id] }));
+
+  const hrefFor = (id: string) => viewUrl({ ...view, concert: id });
 
   const filters = (
     <Filters
@@ -169,8 +192,8 @@ export function BrowseView({
           // A new result starts at the first cards again. An open concert does not change it.
           key={viewUrl({ ...view, concert: null })}
           concerts={result.concerts}
-          hrefFor={(id) => viewUrl({ ...view, concert: id })}
-          onOpen={openConcert}
+          hrefFor={hrefFor}
+          onOpen={(id) => openConcert(id, 1)}
         />
       </div>
 
@@ -196,6 +219,9 @@ export function BrowseView({
         <ConcertDialog
           key={opened.id}
           concert={opened}
+          similar={similar}
+          hrefFor={hrefFor}
+          onOpen={openSimilar}
           onClose={closeConcert}
           onTag={showOnlyTag}
         />
