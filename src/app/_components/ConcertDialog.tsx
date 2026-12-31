@@ -25,7 +25,7 @@ export function ConcertDialog({ concert, onClose, onTag }: ConcertDialogProps) {
       <iframe
         src={`https://www.youtube-nocookie.com/embed/${concert.id}`}
         title={concert.title}
-        allow="encrypted-media; fullscreen; picture-in-picture; web-share"
+        allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"
         // YouTube refuses to play without the address of this site.
         referrerPolicy="strict-origin-when-cross-origin"
         className="aspect-video w-full bg-black"
