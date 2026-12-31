@@ -136,7 +136,7 @@ export function yearsOf(concerts: Concert[]): number[] {
  * An electric guitar is also a guitar. Backing vocals or a choir do not say whether there is a lead
  * singer.
  */
-function withBroadTags(tags: string[]): Set<string> {
+export function withBroadTags(tags: string[]): Set<string> {
   const all = new Set(tags);
   for (const id of tags) {
     const broad = findTag(id)?.broad;
