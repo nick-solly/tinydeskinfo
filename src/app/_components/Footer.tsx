@@ -1,8 +1,15 @@
 import Link from "next/link";
 
-export function Footer() {
+import { cn } from "~/lib/utils";
+
+export function Footer({ className }: { className?: string }) {
   return (
-    <footer className="flex flex-col items-center gap-2 text-center text-sm text-foreground">
+    <footer
+      className={cn(
+        "flex flex-col items-center gap-2 text-center text-sm text-foreground",
+        className,
+      )}
+    >
       <p>
         Unofficial site, not connected to NPR. Video data comes from{" "}
         <a
@@ -14,7 +21,7 @@ export function Footer() {
         </a>
         .
       </p>
-      <p className="flex gap-4">
+      <p className="flex flex-wrap gap-x-4">
         <Link href="/privacy" className="underline">
           Privacy
         </Link>

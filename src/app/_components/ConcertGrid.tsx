@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Button } from "~/app/_components/ui/button";
 import { type Concert } from "~/lib/browse";
-import { formatDuration, formatViews } from "~/lib/format";
+import { formatDate, formatDuration, formatViews } from "~/lib/format";
 
 const STEP = 60;
 
@@ -16,9 +15,25 @@ type ConcertGridProps = {
 
 export function ConcertGrid({ concerts, hrefFor, onOpen }: ConcertGridProps) {
   const [count, setCount] = useState(STEP);
+  const end = useRef<HTMLDivElement>(null);
+  const hasMore = concerts.length > count;
+
+  useEffect(() => {
+    if (!hasMore || !end.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setCount(count + STEP);
+      },
+      // Adds the cards before the visitor reaches the end.
+      { rootMargin: "800px" },
+    );
+    // Reports at once, so a new observer after each step also fills a very tall window.
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [count, hasMore]);
 
   return (
-    <div className="grid gap-8">
+    <div>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 xl:grid-cols-4">
         {concerts.slice(0, count).map((concert) => (
           <li key={concert.id} className="min-w-0">
@@ -37,15 +52,7 @@ export function ConcertGrid({ concerts, hrefFor, onOpen }: ConcertGridProps) {
           </li>
         ))}
       </ul>
-      {concerts.length > count && (
-        <Button
-          variant="outline"
-          className="justify-self-center"
-          onClick={() => setCount(count + STEP)}
-        >
-          Show more
-        </Button>
-      )}
+      <div ref={end} />
     </div>
   );
 }
@@ -72,7 +79,10 @@ function Card({ concert }: { concert: Concert }) {
         {concert.artistName ?? concert.title}
       </div>
       <div className="text-sm text-muted-foreground">
-        {concert.date.slice(0, 4)} · {formatViews(concert.viewCount)}
+        <span className="whitespace-nowrap">{formatDate(concert.date)}</span> ·{" "}
+        <span className="whitespace-nowrap">
+          {formatViews(concert.viewCount)}
+        </span>
       </div>
     </>
   );
