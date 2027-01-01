@@ -1,4 +1,8 @@
-import { findTag, LEAD_VOCALS, type Facet } from "../../src/lib/vocabulary.ts";
+import {
+  findTag,
+  withBroadTags,
+  type Facet,
+} from "../../src/lib/vocabulary.ts";
 import type { AnswerTag } from "./answer.ts";
 import type { TrialAnswers } from "./trial.ts";
 
@@ -43,8 +47,7 @@ export function scoreModel(
     if (!tags) continue;
     const given = new Set(tags.map(({ tag }) => tag));
     // The answer rules remove a broad tag when one of its specific tags is present.
-    const covered = new Set([...given].map((id) => findTag(id)?.broad));
-    if (!given.has(LEAD_VOCALS)) covered.delete(LEAD_VOCALS);
+    const covered = withBroadTags([...given]);
     const all: VideoReview["verdicts"] = {
       ...Object.fromEntries(missing.map((id) => [id, "right" as const])),
       ...verdicts,

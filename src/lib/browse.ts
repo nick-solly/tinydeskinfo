@@ -1,4 +1,4 @@
-import { findTag, LEAD_VOCALS, TAGS, type Tag } from "~/lib/vocabulary";
+import { findTag, type Tag, withBroadTags } from "~/lib/vocabulary";
 import { type GroupSize } from "~/server/db/schema";
 
 /** What the home page knows about each concert. The description loads later. */
@@ -132,19 +132,6 @@ export function yearsOf(concerts: Concert[]): number[] {
   return Array.from({ length: last - first + 1 }, (_, index) => first + index);
 }
 
-/**
- * An electric guitar is also a guitar. Backing vocals or a choir do not say whether there is a lead
- * singer.
- */
-export function withBroadTags(tags: string[]): Set<string> {
-  const all = new Set(tags);
-  for (const id of tags) {
-    const broad = findTag(id)?.broad;
-    if (broad && broad !== LEAD_VOCALS) all.add(broad);
-  }
-  return all;
-}
-
 export function countTags(concerts: Concert[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const concert of concerts) {
@@ -213,14 +200,4 @@ export function browse(concerts: Concert[], view: View): Result {
     tagCounts: countTags(found),
     sizeCounts,
   };
-}
-
-/** The tags for the open concert. "Keys" adds nothing beside "Piano", so it is left out. */
-export function tagsToShow(ids: string[]): Tag[] {
-  const tags = TAGS.filter((tag) => ids.includes(tag.id));
-  return tags.filter(
-    ({ id }) =>
-      id === LEAD_VOCALS ||
-      !tags.some((other) => other.id !== id && other.broad === id),
-  );
 }
