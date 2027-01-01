@@ -13,6 +13,12 @@ export default function Privacy() {
         you. We do not sell information or share it with anyone else.
       </p>
       <p>
+        If you mark favourites, the list is saved only in your browser, and we
+        do not receive it. You can delete it by clearing the data for this site.
+        Your browser may also delete it. A link to your favourites contains the
+        list, so anyone with the link can see it.
+      </p>
+      <p>
         This site uses YouTube API Services to get and store public information
         about videos, such as titles, descriptions and view counts. It does not
         collect information about your YouTube account. The{" "}
