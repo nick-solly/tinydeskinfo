@@ -7,6 +7,7 @@ import {
   scrollPosition,
   scrollTo,
   test,
+  waitForReact,
   windowHeight,
 } from "./page";
 
@@ -145,6 +146,7 @@ test("closing after two similar concerts returns to the grid", async ({
   page,
 }) => {
   await page.goto("/?genre=rock");
+  await waitForReact(page);
   const grid = page.url();
   const dialog = await openConcert(page);
   const ids = [await shownId(dialog)];
