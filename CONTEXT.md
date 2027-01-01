@@ -4,9 +4,12 @@ The words that the code, the tests and the documents use.
 
 - **Concert:** a video with "tiny desk" in its title, after the tagger has given it a type. Visitors see
   only some types. For example, a clip or a talk is not shown.
-- **Tag:** a genre or an instrument from `src/lib/vocabulary.ts`. Its id is stored in the database.
-- **Broad tag:** a tag that can have specific tags below it, such as "Keys". Genres have one level, so
-  each genre is a broad tag without specific tags.
+- **Tag:** a genre, a vibe or an instrument from `src/lib/vocabulary.ts`. Its id is stored in the database.
+- **Broad tag:** a tag that can have specific tags below it, such as "Keys". Genres and vibes
+  have one level, so each of them is a broad tag without specific tags.
+- **Vibe:** how the music of a concert feels, such as "Calm". It is not the genre, the subject of the
+  lyrics or the reputation of the artist. The model gives a concert at most two vibes, and can give none. A
+  person can add more.
 - **Specific tag:** an instrument below a broad tag, such as "Piano" below "Keys". It implies its broad
   tag: a search for "Keys" also finds a concert with only "Piano".
 - **Adds nothing:** a broad tag adds nothing beside one of its specific tags. The concert window does not

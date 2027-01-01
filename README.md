@@ -76,16 +76,16 @@ bugs that the newest WebKit does not have.
 
 ### Tagger
 
-`pnpm tagger` decides which videos are concerts, and tags them with genres and instruments from
+`pnpm tagger` decides which videos are concerts, and tags them with genres, vibes and instruments from
 `src/lib/vocabulary.ts`. Run it without arguments to see the commands.
 
 - Each command first prints the database that it uses.
 - Commands that change the database do a dry run unless you add `--write`. The production database
   also needs `--production`, and a local database refuses it.
 - `trial` has no dry run. It costs money at once (less than USD 2).
-- Each tag stores its source: `text`, `image`, `knowledge` (a genre that the model knew without support
-  in the text) or `manual`. `delete-image-tags` and `delete-knowledge-tags` delete one source for all
-  videos.
+- Each tag stores its source: `text`, `image`, `knowledge` (a genre or a vibe that the model knew without
+  support in the text) or `manual`. `delete-image-tags` and `delete-knowledge-tags` delete one source for
+  all videos, but never a vibe.
 - If the id of a video starts with "-", put it last, after `--`:
   `pnpm tagger correct --type clip --write -- -WJYjDu-33Y`
 - After you correct the type of a video, the next run tags it again.
@@ -106,6 +106,21 @@ CREATE POLICY tagger_all ON tinydeskinfo_concert_tag TO tagger USING (true) WITH
 GRANT SELECT, INSERT, UPDATE ON tinydeskinfo_artist_site TO tagger;
 CREATE POLICY tagger_all ON tinydeskinfo_artist_site TO tagger USING (true) WITH CHECK (true);
 ```
+
+#### Vibes
+
+A vibe is how the music of a concert feels, for example "Calm". Its own command finds it, from the title,
+the artist and the description:
+
+- `find-vibes` asks for each concert that visitors can see and that is new, or has a new title, artist or
+  description. The dry run shows how many, and the cost. `--all` asks for all of them again. No workflow
+  runs it yet, so run it by hand.
+- `run` never changes vibes, and `find-vibes` never changes genres or instruments.
+- `trial --vibes`, `review --vibes` and `import-review <file> --vibes` compare the models on 50 concerts.
+  `trial --vibes` costs money at once (less than USD 1). With `--write`, `import-review` also saves the
+  review as corrections.
+- To correct a vibe by hand: `pnpm tagger correct <video-id> --add calm --reject intense --write`. The
+  jobs never change such a vibe.
 
 #### Websites of artists
 
