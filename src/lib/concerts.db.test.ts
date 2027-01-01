@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
+  artistSites,
   concerts,
   concertTags,
   videos,
@@ -32,6 +33,7 @@ describe.skipIf(!url)("concerts", () => {
     db.current = database;
     await migrate(database, { migrationsFolder: "drizzle" });
     await database.delete(videos);
+    await database.delete(artistSites);
 
     async function add(
       id: string,
@@ -52,6 +54,7 @@ describe.skipIf(!url)("concerts", () => {
         videoId: id,
         type,
         typeSource: "rule",
+        artistName: `Artist ${id}`,
         performedOn,
         inputHash: "test",
         taggedAt: new Date(),
@@ -75,6 +78,32 @@ describe.skipIf(!url)("concerts", () => {
     ]);
   });
   afterAll(() => client.end());
+
+  test("returns only websites that are shown", async () => {
+    const { getConcerts } = await import("~/lib/concerts");
+    const values = { source: "model" as const, searchedAt: new Date() };
+    await drizzle(client)
+      .insert(artistSites)
+      .values([
+        {
+          ...values,
+          artistName: "Artist desk",
+          url: "https://desk.example.com/",
+          isShown: true,
+        },
+        {
+          ...values,
+          artistName: "Artist archive",
+          url: "https://bets.example.com/",
+          isShown: false,
+        },
+      ]);
+    const rows = await getConcerts();
+    expect(rows.map(({ id, website }) => [id, website])).toEqual([
+      ["desk", "https://desk.example.com/"],
+      ["archive", null],
+    ]);
+  });
 
   test("returns concerts that YouTube still returns, newest first", async () => {
     const { getConcerts } = await import("~/lib/concerts");

@@ -15,6 +15,8 @@ export type Concert = {
   groupSize: GroupSize;
   instrumentsComplete: boolean;
   tags: string[];
+  /** The address of the artist's own website, if we know one. */
+  website: string | null;
 };
 
 export const SIZES = [
