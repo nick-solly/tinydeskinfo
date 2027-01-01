@@ -1,0 +1,1 @@
+ALTER TABLE "tinydeskinfo_concert" ADD COLUMN "vibe_hash" varchar(40);
