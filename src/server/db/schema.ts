@@ -4,6 +4,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   foreignKey,
   integer,
@@ -125,5 +126,37 @@ export const concertTags = createTable(
       columns: [table.videoId],
       foreignColumns: [concerts.videoId],
     }).onDelete("cascade"),
+  ],
+).enableRLS();
+
+/**
+ * The website of each artist: one row for each artist name that the tagger searched, or that a person
+ * set. Without a row, the artist was not searched yet.
+ */
+export const artistSites = createTable(
+  "artist_site",
+  {
+    /** The same text as in `concerts`, where it is not unique. So there is no foreign key. */
+    artistName: text("artist_name").primaryKey(),
+    /** Null if there is no website. */
+    url: text("url"),
+    /** A link that is not shown stays here, because a later check can accept it. */
+    isShown: boolean("is_shown").notNull().default(false),
+    /** The tagger never changes a manual row. */
+    source: varchar("source", {
+      length: 10,
+      enum: ["model", "manual"],
+    }).notNull(),
+    /** Why, in a few words. */
+    note: text("note"),
+    searchedAt: timestamp("searched_at", { withTimezone: true }).notNull(),
+    /** When the page was last checked. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "tinydeskinfo_artist_site_shown_has_url",
+      sql`${table.url} IS NOT NULL OR NOT ${table.isShown}`,
+    ),
   ],
 ).enableRLS();

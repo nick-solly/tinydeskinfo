@@ -50,6 +50,13 @@
       "when": 1798153123807,
       "tag": "0006_concert_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798775215553,
+      "tag": "0007_artist_site",
+      "breakpoints": true
     }
   ]
 }

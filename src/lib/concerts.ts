@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Concert } from "~/lib/browse";
 import { db } from "~/server/db";
 import {
+  artistSites,
   concerts,
   concertTags,
   videos,
@@ -42,9 +43,14 @@ export async function getConcerts(): Promise<Concert[]> {
       groupSize: concerts.groupSize,
       instrumentsComplete: concerts.instrumentsComplete,
       tags,
+      website: artistSites.url,
     })
     .from(videos)
     .innerJoin(concerts, eq(concerts.videoId, videos.id))
+    .leftJoin(
+      artistSites,
+      and(eq(artistSites.artistName, concerts.artistName), artistSites.isShown),
+    )
     .where(isVisible)
     .orderBy(desc(date), videos.id);
 }

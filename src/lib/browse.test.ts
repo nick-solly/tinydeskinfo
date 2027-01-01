@@ -23,6 +23,7 @@ function concert(id: string, values: Partial<Concert> = {}): Concert {
     date: "2020-01-01",
     groupSize: "small",
     instrumentsComplete: true,
+    website: null,
     tags: [],
     ...values,
   };
