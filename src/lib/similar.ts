@@ -1,5 +1,5 @@
-import { type Concert, countTags, withBroadTags } from "~/lib/browse";
-import { findTag } from "~/lib/vocabulary";
+import { type Concert, countTags } from "~/lib/browse";
+import { findTag, withBroadTags } from "~/lib/vocabulary";
 
 const MAX_RESULTS = 6;
 const GENRE_WEIGHT = 2;

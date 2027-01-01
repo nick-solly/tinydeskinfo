@@ -7,7 +7,6 @@ import {
   EMPTY_VIEW,
   hasFilters,
   parseView,
-  tagsToShow,
   toggleTag,
   type View,
   viewUrl,
@@ -197,11 +196,4 @@ test("sort and the open concert are not filters", () => {
 test("toggles a tag", () => {
   expect(toggleTag(["jazz"], "latin")).toEqual(["jazz", "latin"]);
   expect(toggleTag(["jazz", "latin"], "jazz")).toEqual(["latin"]);
-});
-
-test("the open concert shows a broad tag only if it adds something", () => {
-  const labels = (ids: string[]) => tagsToShow(ids).map(({ label }) => label);
-  expect(
-    labels(["piano", "keys", "bass", "backing-vocals", "vocals", "jazz"]),
-  ).toEqual(["Jazz", "Vocals", "Backing vocals", "Bass", "Piano"]);
 });

@@ -1,0 +1,18 @@
+# Terms
+
+The words that the code, the tests and the documents use.
+
+- **Concert:** a video with "tiny desk" in its title, after the tagger has given it a type. Visitors see
+  only some types. For example, a clip or a talk is not shown.
+- **Tag:** a genre or an instrument from `src/lib/vocabulary.ts`. Its id is stored in the database.
+- **Broad tag:** a tag that can have specific tags below it, such as "Keys". Genres have one level, so
+  each genre is a broad tag without specific tags.
+- **Specific tag:** an instrument below a broad tag, such as "Piano" below "Keys". It implies its broad
+  tag: a search for "Keys" also finds a concert with only "Piano".
+- **Adds nothing:** a broad tag adds nothing beside one of its specific tags. The concert window does not
+  show it, and the tagger does not store it. The tagger has one exception: a specific tag from an image
+  does not remove a broad tag from the text, because image tags can be deleted later.
+- **Lead vocals:** the tag "Vocals". The only broad tag that its specific tags do not imply, because
+  backing vocals or a choir do not say whether there is a lead singer.
+- **Source of a tag:** where it comes from: the text, an image, the knowledge of the model, or a person
+  (`manual`). One tag can have several sources. If a person rejects a tag, it is not shown.

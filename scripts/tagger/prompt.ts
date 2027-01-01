@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 
-import { TAGS, type Facet } from "../../src/lib/vocabulary.ts";
+import { tagGroups, type Facet } from "../../src/lib/vocabulary.ts";
 import type { ConcertType } from "../../src/server/db/schema.ts";
 import { AnswerSchema } from "./answer.ts";
 import type { VideoImage } from "./images.ts";
@@ -14,12 +14,9 @@ export type PromptVideo = {
 };
 
 function listTags(facet: Facet) {
-  const tags = TAGS.filter((tag) => tag.facet === facet);
-  return tags
-    .filter((tag) => tag.id === tag.broad)
-    .map(({ id, includes }) => {
+  return tagGroups(facet)
+    .map(({ broad: { id, includes }, specific }) => {
       if (includes) return `- ${id} (${includes})`;
-      const specific = tags.filter((tag) => tag.broad === id && tag.id !== id);
       return specific.length
         ? `- ${id}: ${specific.map((tag) => tag.id).join(", ")}`
         : `- ${id}`;

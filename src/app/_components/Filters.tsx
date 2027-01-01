@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 
 import { type Result, SIZES, toggleTag, type View } from "~/lib/browse";
 import { cn } from "~/lib/utils";
-import { TAGS } from "~/lib/vocabulary";
+import { type Tag, tagGroups } from "~/lib/vocabulary";
 
 type FiltersProps = {
   view: View;
@@ -24,12 +24,13 @@ export function Filters({
   onChange,
 }: FiltersProps) {
   const total = (id: string) => totals.get(id) ?? 0;
-  const known = TAGS.filter(({ id }) => total(id) > 0);
-  const genres = known
-    .filter(({ facet }) => facet === "genre")
+  const isKnown = ({ id }: Tag) => total(id) > 0;
+  const genres = tagGroups("genre")
+    .map(({ broad }) => broad)
+    .filter(isKnown)
     .sort((a, b) => total(b.id) - total(a.id));
-  const instruments = known.filter(
-    ({ facet, id, broad }) => facet === "instrument" && id === broad,
+  const instruments = tagGroups("instrument").filter(({ broad }) =>
+    isKnown(broad),
   );
 
   const tagItem = ({ id, label }: { id: string; label: string }) => (
@@ -48,10 +49,8 @@ export function Filters({
     <div className="grid gap-6 text-sm">
       <Section title="Genre">{genres.map(tagItem)}</Section>
       <Section title="Instrument">
-        {instruments.map((broad) => {
-          const specific = known.filter(
-            (tag) => tag.broad === broad.id && tag.id !== broad.id,
-          );
+        {instruments.map(({ broad, ...group }) => {
+          const specific = group.specific.filter(isKnown);
           return (
             <Group
               key={broad.id}

@@ -6,10 +6,10 @@ import { useState } from "react";
 import { ConcertCard } from "~/app/_components/ConcertCard";
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
-import { type Concert, tagsToShow } from "~/lib/browse";
+import { type Concert } from "~/lib/browse";
 import { formatDate, formatDuration, formatViews } from "~/lib/format";
 import { cn } from "~/lib/utils";
-import { type Tag } from "~/lib/vocabulary";
+import { type Tag, tagsToShow } from "~/lib/vocabulary";
 import { api } from "~/trpc/react";
 
 type ConcertDialogProps = {
