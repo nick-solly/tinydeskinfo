@@ -38,11 +38,14 @@ function vectorsOf(concerts: Concert[]): Map<string, Float64Array> {
   const known = knownVectors.get(concerts);
   if (known) return known;
 
-  const weights = [...countTags(concerts)].map(([id, count]) => {
-    const rarity = Math.log(concerts.length / count);
-    const isGenre = findTag(id)?.facet === "genre";
-    return { id, weight: isGenre ? rarity * GENRE_WEIGHT : rarity };
-  });
+  const weights = [...countTags(concerts)]
+    // Vibes do not count yet. Their weight is measured after the first full run.
+    .filter(([id]) => findTag(id)?.facet !== "vibe")
+    .map(([id, count]) => {
+      const rarity = Math.log(concerts.length / count);
+      const isGenre = findTag(id)?.facet === "genre";
+      return { id, weight: isGenre ? rarity * GENRE_WEIGHT : rarity };
+    });
   const vectors = new Map(
     concerts.map((concert) => {
       const tags = withBroadTags(concert.tags);
