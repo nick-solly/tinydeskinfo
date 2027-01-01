@@ -103,11 +103,14 @@ function toRow(video: google.youtube_v3.Schema$Video, refreshedAt: Date): Row {
   };
 }
 
+/** YouTube writes 1 hour and 5 seconds as "PT1H5S", and 1 day and 2 hours as "P1DT2H". */
 function toSeconds(duration: string) {
-  const match = duration.match(/PT(\d+H)?(\d+M)?(\d+S)?/);
+  const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(
+    duration,
+  );
   if (!match) return 0;
-  const hours = parseInt(match[1] || "0");
-  const minutes = parseInt(match[2] || "0");
-  const seconds = parseInt(match[3] || "0");
-  return hours * 3600 + minutes * 60 + seconds;
+  const [days, hours, minutes, seconds] = match
+    .slice(1)
+    .map((value) => Number(value ?? 0));
+  return ((days * 24 + hours) * 60 + minutes) * 60 + seconds;
 }
