@@ -1,3 +1,4 @@
+import { parseSharedHash, type SharedList, sharedHash } from "~/lib/favourites";
 import { findTag, type Tag, withBroadTags } from "~/lib/vocabulary";
 import { type GroupSize } from "~/server/db/schema";
 
@@ -44,6 +45,10 @@ export type View = {
   sort: Sort;
   /** Id of the open concert. */
   concert: string | null;
+  /** Shows only the favourites of this browser. */
+  favourites: boolean;
+  /** Shows only the concerts from a link. It wins over `favourites`. */
+  shared: SharedList | null;
 };
 
 export const EMPTY_VIEW: View = {
@@ -54,12 +59,18 @@ export const EMPTY_VIEW: View = {
   search: "",
   sort: "newest",
   concert: null,
+  favourites: false,
+  shared: null,
 };
 
-/** Ignores values that it does not know. `years` are the years that a visitor can choose. */
+/**
+ * Ignores values that it does not know. `years` are the years that a visitor can choose. `hash` is the
+ * part of the URL from "#".
+ */
 export function parseView(
   params: { get(name: string): string | null },
   years: number[],
+  hash = "",
 ): View {
   const list = (name: string) => params.get(name)?.split(",") ?? [];
   const tags = [
@@ -80,6 +91,8 @@ export function parseView(
     search: params.get("q") ?? "",
     sort: SORTS.find(({ id }) => id === params.get("sort"))?.id ?? "newest",
     concert: params.get("concert"),
+    favourites: params.get("favourites") === "1",
+    shared: parseSharedHash(hash),
   };
 }
 
@@ -95,6 +108,7 @@ export function viewUrl(view: View): string {
     // Keeps a space at the end: the visitor may still be typing.
     q: view.search.trim() && encodeURIComponent(view.search),
     sort: view.sort === "newest" ? null : view.sort,
+    favourites: view.favourites && "1",
     concert: view.concert && encodeURIComponent(view.concert),
   };
   // Not URLSearchParams, because it writes a comma as %2C.
@@ -102,7 +116,8 @@ export function viewUrl(view: View): string {
     .filter(([, value]) => value)
     .map(([name, value]) => `${name}=${value}`)
     .join("&");
-  return query ? `/?${query}` : "/";
+  const hash = view.shared ? sharedHash(view.shared) : "";
+  return `${query ? `/?${query}` : "/"}${hash}`;
 }
 
 export function hasFilters(view: View): boolean {
@@ -111,7 +126,9 @@ export function hasFilters(view: View): boolean {
     view.from !== null ||
     view.to !== null ||
     view.size !== null ||
-    view.search.trim() !== ""
+    view.search.trim() !== "" ||
+    view.favourites ||
+    view.shared !== null
   );
 }
 
@@ -170,10 +187,18 @@ export type Result = {
   sizeCounts: Map<GroupSize, number>;
 };
 
-export function browse(concerts: Concert[], view: View): Result {
+/** `favourites` are the ids to show if the visitor wants only favourites. */
+export function browse(
+  concerts: Concert[],
+  view: View,
+  favourites: string[] = [],
+): Result {
   const words = normalise(view.search).split(/\s+/).filter(Boolean);
+  const ids = view.shared?.ids ?? (view.favourites ? favourites : null);
+  const only = ids && new Set(ids);
 
   const anySize = concerts.filter((concert) => {
+    if (only && !only.has(concert.id)) return false;
     const year = yearOf(concert);
     if (view.from !== null && year < view.from) return false;
     if (view.to !== null && year > view.to) return false;

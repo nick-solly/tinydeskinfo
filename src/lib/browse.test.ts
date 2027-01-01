@@ -135,6 +135,34 @@ test("sorts, and the id decides between equal values", () => {
   expect(find(concerts, { sort: "longest" })).toEqual(["a", "c", "b"]);
 });
 
+describe("favourites", () => {
+  const concerts = [
+    concert("a", { tags: ["jazz"] }),
+    concert("b", { tags: ["jazz"] }),
+    concert("c", { tags: ["latin"] }),
+  ];
+  const shared = { ids: ["a", "c", "not-on-site"], count: 3 };
+
+  test("shows only the favourites, together with other filters", () => {
+    const view = { ...EMPTY_VIEW, favourites: true };
+    const result = browse(concerts, view, ["c", "a"]);
+    expect(result.concerts.map(({ id }) => id)).toEqual(["a", "c"]);
+    expect(Object.fromEntries(result.tagCounts)).toEqual({ jazz: 1, latin: 1 });
+    expect(
+      browse(concerts, { ...view, tags: ["jazz"] }, ["c", "a"]).concerts,
+    ).toHaveLength(1);
+    expect(browse(concerts, view).concerts).toEqual([]);
+  });
+
+  test("changes nothing if the visitor does not ask for favourites", () => {
+    expect(browse(concerts, EMPTY_VIEW, ["a"]).concerts).toHaveLength(3);
+  });
+
+  test("shows the concerts from a link before the favourites", () => {
+    expect(find(concerts, { shared, favourites: true })).toEqual(["a", "c"]);
+  });
+});
+
 describe("URL", () => {
   const years = [2015, 2016, 2017];
   const parse = (query: string) => parseView(new URLSearchParams(query), years);
@@ -148,12 +176,26 @@ describe("URL", () => {
       search: "R&B, señor ",
       sort: "views",
       concert: "-WJYjDu_33Y",
+      favourites: true,
+      shared: null,
     };
     const url = viewUrl(view);
     expect(url).toBe(
-      "/?genre=jazz,latin&instrument=cello&from=2015&to=2017&size=duo&q=R%26B%2C%20se%C3%B1or%20&sort=views&concert=-WJYjDu_33Y",
+      "/?genre=jazz,latin&instrument=cello&from=2015&to=2017&size=duo&q=R%26B%2C%20se%C3%B1or%20&sort=views&favourites=1&concert=-WJYjDu_33Y",
     );
     expect(parse(url.slice(1))).toEqual(view);
+  });
+
+  test("keeps the list from a link", () => {
+    const view: View = {
+      ...EMPTY_VIEW,
+      tags: ["jazz"],
+      shared: { ids: ["-WJYjDu_33Y"], count: 2 },
+    };
+    const url = viewUrl(view);
+    expect(url).toBe("/?genre=jazz#favourites=2:-WJYjDu_33Y");
+    const { searchParams, hash } = new URL(url, "http://localhost");
+    expect(parseView(searchParams, years, hash)).toEqual(view);
   });
 
   test("keeps the sort by least viewed", () => {
@@ -191,6 +233,10 @@ test("sort and the open concert are not filters", () => {
   expect(hasFilters({ ...EMPTY_VIEW, search: " " })).toBe(false);
   expect(hasFilters({ ...EMPTY_VIEW, search: "a" })).toBe(true);
   expect(hasFilters({ ...EMPTY_VIEW, to: 2016 })).toBe(true);
+  expect(hasFilters({ ...EMPTY_VIEW, favourites: true })).toBe(true);
+  expect(hasFilters({ ...EMPTY_VIEW, shared: { ids: [], count: 1 } })).toBe(
+    true,
+  );
 });
 
 test("toggles a tag", () => {
