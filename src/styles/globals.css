@@ -67,6 +67,12 @@
   html:has(dialog[open]) {
     overflow: hidden;
   }
+  /* The height of the sticky header, so that it does not cover what the page scrolls to. */
+  @screen lg {
+    html {
+      scroll-padding-top: 4rem;
+    }
+  }
   body {
     @apply bg-background text-foreground;
   }

@@ -22,13 +22,18 @@ export default function RootLayout({
       <body>
         <TRPCReactProvider>
           <div className="min-h-screen bg-white bg-[radial-gradient(ellipse_80%_80%_at_50%_80%,rgba(128,128,128,0.3),rgba(255,255,255,0))]">
-            <div className="container mx-auto flex flex-col gap-6 px-4 py-6">
-              <h1 className="self-start text-2xl font-extrabold tracking-tight sm:text-3xl">
-                <Link href="/" className="flex items-center gap-2">
-                  <Logo className="h-12 w-4" />
-                  tiny desk concerts
-                </Link>
-              </h1>
+            {/* globals.css and the filter panel in Browse.tsx also use the height of the sticky header. */}
+            <header className="lg:sticky lg:top-0 lg:z-10 lg:h-16 lg:border-b lg:bg-white">
+              <div className="container mx-auto flex px-4 pt-6 lg:h-full lg:items-center lg:pt-0">
+                <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  <Link href="/" className="flex items-center gap-2">
+                    <Logo className="h-12 w-4 lg:h-10" />
+                    tiny desk concerts
+                  </Link>
+                </h1>
+              </div>
+            </header>
+            <div className="container mx-auto flex flex-col gap-6 px-4 py-6 lg:pt-0">
               <main>{children}</main>
               <Footer />
             </div>
