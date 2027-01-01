@@ -111,9 +111,13 @@ export async function* collectBatches(
       console.log(`Waiting for batch ${id}`);
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    let results;
+    // First read everything: the server closes the connection after about a minute, and the caller
+    // saves each reply to the database before it asks for the next one.
+    const results: Anthropic.Messages.MessageBatchIndividualResponse[] = [];
     try {
-      results = await client.messages.batches.results(id);
+      for await (const line of await client.messages.batches.results(id)) {
+        results.push(line);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(
@@ -121,7 +125,7 @@ export async function* collectBatches(
         { cause: error },
       );
     }
-    for await (const { custom_id, result } of results) {
+    for (const { custom_id, result } of results) {
       if (result.type === "succeeded") {
         yield { key: custom_id, message: result.message };
       } else {
