@@ -67,8 +67,12 @@ test("reads that there is no website", () => {
 
 test("a search that failed does not mean that there is no website", () => {
   const answer = { url: null, reason: "Nothing found" };
-  expect(() => readSearch(reply(answer, [FAILED]))).toThrow("No search worked");
-  expect(() => readSearch(reply(answer, []))).toThrow("No search worked");
+  expect(() => readSearch(reply(answer, [FAILED, FAILED]))).toThrow(
+    'No search worked (unavailable, unavailable). The model gave "Nothing found"',
+  );
+  expect(() => readSearch(reply(answer, []))).toThrow(
+    'No search worked (the model did not search). The model gave "Nothing found"',
+  );
 });
 
 test.each([

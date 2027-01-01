@@ -49,11 +49,18 @@ export function readSearch(
   const { reason } = answer;
   if (answer.url === null) {
     // A failed search is a normal answer of the API, with an error in place of the results.
-    const searched = message.content.some(
-      (block) =>
-        block.type === "web_search_tool_result" && Array.isArray(block.content),
+    const searches = message.content.filter(
+      (block) => block.type === "web_search_tool_result",
     );
-    if (!searched) throw new Error("No search worked");
+    if (!searches.some(({ content }) => Array.isArray(content))) {
+      const errors = searches.flatMap(({ content }) =>
+        Array.isArray(content) ? [] : [content.error_code],
+      );
+      const cause = errors.join(", ") || "the model did not search";
+      throw new Error(
+        `No search worked (${cause}). The model gave "${cut(reason, 200)}"`,
+      );
+    }
     return { url: null, reason };
   }
   // The model can leave out the start: "www.example.com".
