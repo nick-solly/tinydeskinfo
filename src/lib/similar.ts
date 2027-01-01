@@ -8,8 +8,20 @@ const COVERED_WEIGHT = 2;
 
 export type Suggestion = {
   concert: Concert;
-  /** The favourite that is most similar to it. */
+  /** The favourite that is most similar to it. If several are equal, the first one in the list. */
   like: Concert;
+};
+
+type Favourite = {
+  concert: Concert;
+  vector: Float64Array;
+  /** Grows with each chosen concert that is similar to it. */
+  covered: number;
+};
+
+type Candidate = Suggestion & {
+  /** The similarity to each favourite, in the order of the favourites. */
+  scores: number[];
 };
 
 // Equal tags in another order can differ in the last digits.
@@ -62,6 +74,30 @@ function compareEqual(a: Suggestion, b: Suggestion): number {
   );
 }
 
+/** The candidate with the highest score. Undefined if none is similar to a favourite. */
+function bestOf(
+  candidates: Candidate[],
+  favourites: Favourite[],
+): Candidate | undefined {
+  let best: Candidate | undefined;
+  let bestScore = 0;
+  for (const candidate of candidates) {
+    let sum = 0;
+    for (let index = 0; index < favourites.length; index++) {
+      const score = candidate.scores[index] ?? 0;
+      const covered = favourites[index]?.covered ?? 0;
+      sum += score ** 2 / (1 + COVERED_WEIGHT * covered);
+    }
+    const score = round(sum);
+    if (score === 0 || score < bestScore) continue;
+    if (!best || score > bestScore || compareEqual(candidate, best) < 0) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 /**
  * Concerts that are similar to the favourites, but are not favourites. Ids that are not in `concerts`
  * are ignored.
@@ -79,16 +115,16 @@ export function suggestConcerts(
   const vectors = vectorsOf(concerts);
   const vectorOf = ({ id }: Concert) => vectors.get(id) ?? new Float64Array();
   const byId = new Map(concerts.map((concert) => [concert.id, concert]));
-  const favourites = favouriteIds.flatMap((id) => {
+  const favourites: Favourite[] = favouriteIds.flatMap((id) => {
     const concert = byId.get(id);
     return concert ? [{ concert, vector: vectorOf(concert), covered: 0 }] : [];
   });
   const first = favourites[0];
   if (!first) return [];
 
-  const isFavourite = new Set(favouriteIds);
-  let candidates = concerts
-    .filter(({ id }) => !isFavourite.has(id))
+  const favouriteSet = new Set(favouriteIds);
+  let candidates: Candidate[] = concerts
+    .filter(({ id }) => !favouriteSet.has(id))
     .map((concert) => {
       const vector = vectorOf(concert);
       const scores = favourites.map((favourite) =>
@@ -108,22 +144,7 @@ export function suggestConcerts(
 
   const chosen: Suggestion[] = [];
   while (chosen.length < MAX_RESULTS) {
-    let best: (typeof candidates)[number] | undefined;
-    let bestScore = 0;
-    for (const candidate of candidates) {
-      let sum = 0;
-      for (let index = 0; index < favourites.length; index++) {
-        const score = candidate.scores[index] ?? 0;
-        const covered = favourites[index]?.covered ?? 0;
-        sum += score ** 2 / (1 + COVERED_WEIGHT * covered);
-      }
-      const score = round(sum);
-      if (score === 0 || score < bestScore) continue;
-      if (!best || score > bestScore || compareEqual(candidate, best) < 0) {
-        best = candidate;
-        bestScore = score;
-      }
-    }
+    const best = bestOf(candidates, favourites);
     if (!best) break;
     const { concert, like, scores } = best;
     chosen.push({ concert, like });
@@ -135,7 +156,10 @@ export function suggestConcerts(
   return chosen;
 }
 
-/** The most similar concerts first: the suggestions for a visitor with only this favourite. */
+/**
+ * The most similar concerts first: the suggestions for a visitor with only this favourite. `open` must
+ * be one of `concerts`.
+ */
 export function similarConcerts(concerts: Concert[], open: Concert): Concert[] {
   return suggestConcerts(concerts, [open.id]).map(({ concert }) => concert);
 }
