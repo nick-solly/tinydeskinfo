@@ -33,9 +33,9 @@ Both connections use the same production database. `pnpm db:push`, `pnpm db:migr
 - Before each commit, ESLint and Prettier fix the staged files.
 - Before each push, TypeScript checks the whole project.
 
-GitHub Actions runs lint, typecheck, formatting, tests and a production build on every pull request and
-every push to `main`. The build uses an empty Postgres database inside the workflow, never the
-production one.
+GitHub Actions runs lint, typecheck, formatting, tests, browser tests and a production build on every
+pull request and every push to `main`. The builds use a Postgres database inside the workflow, never
+the production one.
 
 ### Tests
 
@@ -49,6 +49,30 @@ pnpm test
 ```
 
 These tests delete all rows in that database. They refuse a database that is not local.
+
+### Browser tests
+
+`pnpm test:browser` checks the layout in Chromium, Firefox and WebKit, the browser engine of Safari. It
+uses the phone, tablet and desktop sizes in `playwright.config.ts`. It tests the production build, with
+sample concerts from a local database, and loads nothing from YouTube:
+
+```powershell
+pnpm exec playwright install chromium firefox webkit
+docker run -d --rm --name tinydesk-browser -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55433:5432 postgres:15
+$env:DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:55433/postgres"
+$env:REVALIDATE_SECRET = "local"
+pnpm db:migrate
+node e2e/seed.ts
+pnpm build
+pnpm test:browser
+```
+
+Use a new terminal for other commands, because this one keeps the address of the local database. After
+a change to the app, run `pnpm build` again before the tests. To test one browser, add
+`--project "webkit *"`.
+
+CI also runs the WebKit tests in Safari 18.2, with Playwright 1.50. Older versions of Safari have layout
+bugs that the newest WebKit does not have.
 
 ### Tagger
 

@@ -80,6 +80,66 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
 
+  browser:
+    name: browser (${{ matrix.name || matrix.browser }})
+    # Playwright 1.50 does not support newer versions of Ubuntu.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        include:
+          # Safari 18.2. Its layout has bugs that the newest WebKit does not have. This old Playwright
+          # cannot unpack its browser on Node.js 26.
+          - browser: webkit-old
+            name: webkit of Safari 18
+            engine: webkit
+            playwright: 1.50.1
+            node: 22
+    # The home page reads videos from the database when it is prerendered.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      REVALIDATE_SECRET: ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          # Empty for most jobs, and then package.json decides.
+          node-version: ${{ matrix.node }}
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Use an older Playwright
+        if: matrix.playwright
+        run: pnpm add --save-dev @playwright/test@${{ matrix.playwright }}
+      - run: pnpm exec playwright install --with-deps ${{ matrix.engine || matrix.browser }}
+      - run: pnpm db:migrate
+      - name: Add sample concerts
+        run: node e2e/seed.ts
+      - run: pnpm build
+      - run: pnpm test:browser --project "${{ matrix.engine || matrix.browser }} *"
+      - name: Keep the screenshots and traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-${{ matrix.browser }}
+          path: test-results
+          retention-days: 7
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,0 +1,108 @@
+import { expect, type Page } from "@playwright/test";
+
+import {
+  boxOf,
+  isLarge,
+  scrollArea,
+  scrollPosition,
+  scrollTo,
+  test,
+  windowHeight,
+} from "./page";
+
+/** From this width, the concert window does not cover the whole screen. */
+const FLOATING = 640;
+
+async function openConcert(page: Page) {
+  await scrollTo(page, 300);
+  // A normal click could first scroll the page.
+  await page.locator("main li a").nth(8).dispatchEvent("click");
+  return page.getByRole("dialog");
+}
+
+test("the concert window is visible and fits the screen", async ({ page }) => {
+  const dialog = await openConcert(page);
+  await expect(dialog).toBeVisible();
+
+  const height = await windowHeight(page);
+  const box = await boxOf(dialog);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.bottom).toBeLessThanOrEqual(height + 1);
+
+  const player = await boxOf(dialog.locator("iframe"));
+  expect(player.width).toBeGreaterThan(250);
+  expect(player.width / player.height).toBeCloseTo(16 / 9, 1);
+  expect(player.y).toBeGreaterThan(box.y);
+  expect(player.y).toBeLessThan(box.bottom - 100);
+
+  if ((page.viewportSize()?.width ?? 0) < FLOATING) {
+    expect(box.height).toBeCloseTo(height, 0);
+  } else {
+    // No empty space below the content.
+    const empty = await scrollArea(dialog).evaluate(
+      (area) =>
+        area.clientHeight -
+        (area.firstElementChild?.getBoundingClientRect().height ?? 0),
+    );
+    expect(empty).toBeLessThanOrEqual(1);
+  }
+});
+
+test("the description opens without moving the player", async ({ page }) => {
+  const dialog = await openConcert(page);
+  const player = dialog.locator("iframe");
+  const before = await boxOf(player);
+
+  // The click scrolls down to the button if it is not visible.
+  await dialog.getByRole("button", { name: "Show description" }).click();
+  await expect(dialog.getByText("A line of the description.")).toBeVisible();
+
+  const area = scrollArea(dialog);
+  await area.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect(dialog.getByText("A line of the description.")).toBeInViewport();
+  await area.evaluate((element) => element.scrollTo(0, 0));
+
+  const after = await boxOf(player);
+  expect(after.y).toBeCloseTo(before.y, 0);
+  expect(after.width).toBeCloseTo(before.width, 0);
+  expect((await boxOf(dialog)).bottom).toBeLessThanOrEqual(
+    (await windowHeight(page)) + 1,
+  );
+});
+
+test("closing the concert window returns to the same place", async ({
+  page,
+}) => {
+  const dialog = await openConcert(page);
+  const position = await scrollPosition(page);
+  await expect(page).toHaveURL(/concert=/);
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/concert=/);
+
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => scrollPosition(page)).toBeCloseTo(position, -1);
+});
+
+test("the filters window fills the screen and scrolls to the end", async ({
+  page,
+}) => {
+  test.skip(isLarge(page), "Large screens show a panel");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  expect((await boxOf(dialog)).height).toBeCloseTo(await windowHeight(page), 0);
+
+  const show = dialog.getByRole("button", { name: /^Show/ });
+  await expect(show).toBeInViewport({ ratio: 1 });
+
+  await scrollArea(dialog).evaluate((area) =>
+    area.scrollTo(0, area.scrollHeight),
+  );
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toBeInViewport();
+  await show.click();
+  await expect(dialog).toHaveCount(0);
+});
