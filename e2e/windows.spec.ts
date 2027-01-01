@@ -83,7 +83,6 @@ test("the concert window has matching buttons for YouTube, the website and favou
   const dialog = page.getByRole("dialog");
   const youtube = dialog.getByRole("link", { name: "Watch on YouTube" });
   const website = dialog.getByRole("link", { name: "Visit website" });
-  const favourite = dialog.getByRole("button", { name: "Add to favourites" });
 
   // Only the first sample of e2e/seed.ts has a website.
   await cards.nth(0).dispatchEvent("click");
@@ -91,21 +90,31 @@ test("the concert window has matching buttons for YouTube, the website and favou
   await expect(website).toHaveAttribute("target", "_blank");
   await expect(youtube).toHaveAttribute("target", "_blank");
 
-  const area = await boxOf(dialog);
-  const boxes = [
-    await boxOf(youtube),
-    await boxOf(website),
-    await boxOf(favourite),
-  ];
-  for (const box of boxes) {
-    expect(box.height).toBeCloseTo(boxes[0]!.height, 0);
-    expect(box.x).toBeGreaterThanOrEqual(area.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
-    // A phone is too narrow for the three buttons in one line.
-    if ((page.viewportSize()?.width ?? 0) >= FLOATING) {
-      expect(box.y).toBeCloseTo(boxes[0]!.y, 0);
+  // The buttons are in one line, also with the other text of the third button. Only a phone shows the
+  // date above them.
+  const isPhone = (page.viewportSize()?.width ?? 0) < FLOATING;
+  const middle = ({ y, height }: { y: number; height: number }) =>
+    y + height / 2;
+  async function checkLine(favourite: Locator) {
+    const area = await boxOf(dialog);
+    const date = await boxOf(dialog.getByText(/K views · 20:34$/));
+    const first = await boxOf(youtube);
+    for (const button of [youtube, website, favourite]) {
+      const box = await boxOf(button);
+      expect(box.height).toBeCloseTo(first.height, 0);
+      expect(box.y).toBeCloseTo(first.y, 0);
+      expect(box.x).toBeGreaterThanOrEqual(area.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
     }
+    if (isPhone) expect(date.bottom).toBeLessThanOrEqual(first.y);
+    else expect(Math.abs(middle(date) - middle(first))).toBeLessThan(2);
   }
+  const favourite = dialog.getByRole("button", { name: "Add to favourites" });
+  await checkLine(favourite);
+  await favourite.click();
+  await checkLine(
+    dialog.getByRole("button", { name: "Remove from favourites" }),
+  );
 
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);

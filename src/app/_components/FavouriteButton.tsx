@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 
+import { ButtonLabel } from "~/app/_components/ButtonLabel";
 import { Button } from "~/app/_components/ui/button";
 import {
   changeFavourites,
@@ -47,7 +48,10 @@ export function FavouriteButton({ id }: { id: string }) {
   return (
     <Button variant="outline" size="sm" onClick={() => toggle(id)}>
       <Heart className={cn(isFavourite && "fill-current")} />
-      {isFavourite ? "Remove from favourites" : "Add to favourites"}
+      <ButtonLabel
+        full={isFavourite ? "Remove from favourites" : "Add to favourites"}
+        short="Favourite"
+      />
     </Button>
   );
 }
