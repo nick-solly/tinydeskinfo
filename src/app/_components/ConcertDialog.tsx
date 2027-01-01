@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Globe, SquarePlay } from "lucide-react";
 import { useState } from "react";
 
 import { ConcertCard } from "~/app/_components/ConcertCard";
@@ -60,18 +60,28 @@ export function ConcertDialog({
           className="aspect-video w-full bg-black lg:col-start-1"
         />
         <div className="grid gap-4 p-4 sm:px-6 lg:col-start-1">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <p className="text-sm text-muted-foreground">
-              {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
-              {formatDuration(concert.duration)} ·{" "}
+          <p className="text-sm text-muted-foreground">
+            {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
+            {formatDuration(concert.duration)}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" asChild>
               <a
                 href={`https://www.youtube.com/watch?v=${concert.id}`}
                 target="_blank"
-                className="underline"
               >
+                <SquarePlay />
                 Watch on YouTube
               </a>
-            </p>
+            </Button>
+            {concert.website && (
+              <Button variant="outline" size="sm" asChild>
+                <a href={concert.website} target="_blank">
+                  <Globe />
+                  Visit website
+                </a>
+              </Button>
+            )}
             <FavouriteButton id={concert.id} />
           </div>
           {tags.length > 0 && (
