@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: "Privacy" };
 
 export default function Privacy() {
   return (
-    <article className="mx-auto grid max-w-prose gap-4">
+    <article className="mx-auto grid max-w-prose gap-4 lg:pt-6">
       <h2 className="text-2xl font-bold">Privacy</h2>
       <p>
         This site has no accounts, sets no cookies of its own and uses no
