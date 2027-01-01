@@ -171,3 +171,19 @@ test("results that cannot be read name the file that holds the batch id", async 
   ).rejects.toThrow(`remove "batch-1" from .tagger/${STATE}`);
   expect(readJson(STATE)).toEqual(["batch-1"]);
 });
+
+test("all results are read before the first reply, because a slow reader loses the connection", async () => {
+  const { client, messages } = fakeClient();
+  let read = 0;
+  messages.batches.results.mockImplementationOnce(async function* () {
+    for (let index = 0; index < 21; index++) {
+      read += 1;
+      yield {
+        custom_id: `key-${index}`,
+        result: { type: "succeeded", message: { id: "batched" } },
+      };
+    }
+  } as never);
+  await askModel(client, STATE, 21, requests(21)).next();
+  expect(read).toBe(21);
+});
