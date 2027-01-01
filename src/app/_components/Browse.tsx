@@ -85,7 +85,8 @@ export function BrowseView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const favourites = useFavourites();
   // Everything that was a favourite since the visitor opened the favourites. A concert that they
-  // remove stays in the grid, so that the grid does not move and they can press the heart again.
+  // remove stays in the grid with a faded picture, so that the grid does not move and they can press
+  // the heart again.
   const [listed, setListed] = useState<string[]>([]);
   const nextListed = view.favourites
     ? combineFavourites(listed, favourites ?? [])
@@ -338,6 +339,7 @@ export function BrowseView({
           concerts={result.concerts}
           hrefFor={hrefFor}
           onOpen={(id) => openConcert(id, 1)}
+          showsFavourites={showFavourites}
         />
       </div>
 

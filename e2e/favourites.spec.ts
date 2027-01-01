@@ -124,6 +124,30 @@ test("a concert that is removed stays until the visitor leaves the favourites", 
   await expect(cards(page)).toHaveCount(1);
 });
 
+test("a concert that is removed has a faded picture, only in the favourites", async ({
+  page,
+}) => {
+  const picture = (id: string) => card(page, id).locator("img");
+  await openWith(page, [A, B], "/?favourites=1");
+  await expect(picture(A)).toHaveCSS("opacity", "1");
+
+  await heart(page, A).click();
+  await expect(picture(A)).toHaveCSS("opacity", "0.4");
+  await expect(picture(B)).toHaveCSS("opacity", "1");
+
+  await heart(page, A).click();
+  await expect(picture(A)).toHaveCSS("opacity", "1");
+
+  // All concerts, and a list from a link, also show concerts that are not favourites.
+  await heart(page, A).click();
+  await favouritesButton(page).click();
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "false");
+  await expect(picture(A)).toHaveCSS("opacity", "1");
+  await open(page, `/?favourites=1#favourites=1:${A}`);
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "false");
+  await expect(picture(A)).toHaveCSS("opacity", "1");
+});
+
 test("without favourites, the page says how to add one", async ({ page }) => {
   await favouritesButton(page).click();
   await expect(page.getByText("No favourites yet.")).toBeVisible();
