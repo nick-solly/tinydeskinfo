@@ -144,6 +144,12 @@ test.each([
   expect(() => parseCommand(argv)).toThrow(message);
 });
 
+test("completes an address that a browser would read as a page of our own site", () => {
+  expect(
+    parseCommand(["set-site", "Moby", "--url", "https:/moby.com"]),
+  ).toMatchObject({ url: "https://moby.com/" });
+});
+
 test("gives one line when an option value looks like an option", () => {
   expect(() => parseCommand(correct("--artist", "-M-"))).toThrow(
     /^[^\n]*ambiguous[^\n]*$/,

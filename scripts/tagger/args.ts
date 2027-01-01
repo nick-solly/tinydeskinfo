@@ -8,7 +8,7 @@ import {
   type GroupSize,
 } from "../../src/server/db/schema.ts";
 import { isDate } from "./answer.ts";
-import { isPublicAddress } from "./sites/rules.ts";
+import { fullAddress, isPublicAddress } from "./sites/rules.ts";
 
 const OPTIONS = {
   help: { type: "boolean", short: "h" },
@@ -148,7 +148,7 @@ function readSite({ url, none }: ReturnType<typeof parse>["values"]) {
       "--url must be a full address, such as https://example.com",
     );
   }
-  return url;
+  return fullAddress(url);
 }
 
 /**

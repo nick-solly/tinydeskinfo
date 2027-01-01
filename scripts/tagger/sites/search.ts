@@ -2,8 +2,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
 
-import { describeArtist, readJsonAnswer, type Artist } from "./answer.ts";
-import { isPublicAddress } from "./rules.ts";
+import { cut, describeArtist, readJsonAnswer, type Artist } from "./answer.ts";
+import { fullAddress, isPublicAddress } from "./rules.ts";
 
 const SearchSchema = z.object({
   url: z.string().nullable(),
@@ -45,18 +45,23 @@ export function buildSearch(
 export function readSearch(
   message: Pick<Anthropic.Message, "stop_reason" | "content">,
 ): { url: string | null; reason: string } {
-  const { url, reason } = readJsonAnswer(message, SearchSchema);
-  if (url === null) {
+  const answer = readJsonAnswer(message, SearchSchema);
+  const { reason } = answer;
+  if (answer.url === null) {
     // A failed search is a normal answer of the API, with an error in place of the results.
     const searched = message.content.some(
       (block) =>
         block.type === "web_search_tool_result" && Array.isArray(block.content),
     );
     if (!searched) throw new Error("No search worked");
-    return { url, reason };
+    return { url: null, reason };
   }
+  // The model can leave out the start: "www.example.com".
+  const url = /^[a-z]+:/i.test(answer.url)
+    ? answer.url
+    : `https://${answer.url}`;
   if (!isPublicAddress(url)) {
-    return { url: null, reason: `The model gave "${url.slice(0, 100)}"` };
+    return { url: null, reason: `The model gave "${cut(answer.url, 100)}"` };
   }
-  return { url, reason };
+  return { url: fullAddress(url), reason };
 }

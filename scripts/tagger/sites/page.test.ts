@@ -27,6 +27,20 @@ test("reads what a visitor sees", () => {
   });
 });
 
+test.each(["<", "<script>", "<svg ", "<meta ", "<title "])(
+  "reads a page of only %j in a short time",
+  (tag) => {
+    const start = performance.now();
+    readHtml(URL_, tag.repeat(500_000 / tag.length));
+    expect(performance.now() - start).toBeLessThan(1000);
+  },
+);
+
+test("reads the text around a script that never ends", () => {
+  const html = "<style>a{}</style><p>Tour</p><script>x</script><script>Berlin";
+  expect(readHtml(URL_, html).text).toBe("Tour Berlin");
+});
+
 test("gives the address after all redirects", async () => {
   const page = await openPage(
     URL_,

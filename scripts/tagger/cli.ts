@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 
 import { parseCommand } from "./args.ts";
 import { estimateCost, TAGGING_MODEL, TRIAL_MODELS } from "./config.ts";
@@ -53,6 +54,7 @@ const HELP = `pnpm tagger <command>
 Commands that change the database do a dry run. Add --write to save, and
 --production if the database is not on this computer.`;
 
+const RETRY_DELAY_MS = 90_000;
 const BATCHES_FILE = "run-batches.json";
 
 /** What the two jobs for websites need. */
@@ -61,6 +63,12 @@ function siteDependencies(db: Database) {
   return {
     db,
     openPage,
+    pause: async () => {
+      console.log(
+        "Some pages did not load. Waiting before the second visit...",
+      );
+      await setTimeout(RETRY_DELAY_MS);
+    },
     // Many searches at once can reach the rate limit, so the SDK tries longer than usual. A dry run
     // does not ask anything, and then no key is needed.
     ask: (params: Anthropic.MessageCreateParamsNonStreaming) =>
