@@ -8,6 +8,7 @@ import {
   type GroupSize,
 } from "../../src/server/db/schema.ts";
 import { isDate } from "./answer.ts";
+import { isPublicAddress } from "./sites/rules.ts";
 
 const OPTIONS = {
   help: { type: "boolean", short: "h" },
@@ -22,6 +23,8 @@ const OPTIONS = {
   "performed-on": { type: "string" },
   add: { type: "string", multiple: true },
   reject: { type: "string", multiple: true },
+  url: { type: "string" },
+  none: { type: "boolean" },
 } as const;
 
 type Option = keyof typeof OPTIONS;
@@ -35,6 +38,7 @@ type Rules = {
 };
 
 const ALL_VIDEOS = ". It always works on all videos.";
+const ALL_ARTISTS = ". It always works on all artists.";
 const SAVE: Option[] = ["write", "production"];
 
 const COMMANDS = {
@@ -56,6 +60,12 @@ const COMMANDS = {
   },
   "delete-image-tags": { options: SAVE, note: ALL_VIDEOS },
   "delete-knowledge-tags": { options: SAVE, note: ALL_VIDEOS },
+  "find-sites": { options: [...SAVE, "scheduled"], note: ALL_ARTISTS },
+  "check-sites": { options: SAVE, note: ALL_ARTISTS },
+  "set-site": {
+    options: [...SAVE, "url", "none"],
+    argument: "the name of the artist",
+  },
 } satisfies Record<string, Rules>;
 
 type CommandName = keyof typeof COMMANDS;
@@ -127,6 +137,20 @@ function buildCorrection(values: ReturnType<typeof parse>["values"]) {
   return { fields, accept: add, reject };
 }
 
+/** The address, or null for "no website". */
+function readSite({ url, none }: ReturnType<typeof parse>["values"]) {
+  if ((url === undefined) === (none === undefined)) {
+    throw new Error("set-site needs either --url <address> or --none");
+  }
+  if (url === undefined) return null;
+  if (!isPublicAddress(url)) {
+    throw new Error(
+      "--url must be a full address, such as https://example.com",
+    );
+  }
+  return url;
+}
+
 /**
  * Reads and checks the command line. It touches no database, network or environment variable, so a
  * mistake costs nothing.
@@ -180,6 +204,22 @@ export function parseCommand(argv: string[]) {
         write,
         production,
       };
+    case "find-sites":
+      return {
+        command,
+        write,
+        production,
+        scheduled: values.scheduled ?? false,
+      };
+    case "set-site":
+      return {
+        command,
+        artist: argument!,
+        url: readSite(values),
+        write,
+        production,
+      };
+    case "check-sites":
     case "delete-image-tags":
     case "delete-knowledge-tags":
       return { command, write, production };
