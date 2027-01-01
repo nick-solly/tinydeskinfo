@@ -27,7 +27,8 @@ export function ConcertCard({
       }}
       className={cn(
         "group block",
-        asRow && "lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)] lg:gap-3",
+        asRow &&
+          "lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)] lg:items-start lg:gap-3",
       )}
     >
       <div className="relative">

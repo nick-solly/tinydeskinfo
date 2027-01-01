@@ -30,7 +30,6 @@ export function ConcertDialog({
   onTag,
 }: ConcertDialogProps) {
   const tags = tagsToShow(concert.tags);
-
   const hasSimilar = similar.length > 0;
 
   return (
@@ -38,7 +37,8 @@ export function ConcertDialog({
       title={concert.artistName ?? concert.title}
       onClose={onClose}
       className={cn(
-        "sm:m-auto sm:h-fit sm:max-h-[90dvh] sm:max-w-4xl sm:rounded-lg",
+        // The top edge is fixed, so that the player does not move when the description opens.
+        "sm:mx-auto sm:mb-auto sm:mt-[5dvh] sm:h-fit sm:max-h-[90dvh] sm:max-w-4xl sm:rounded-lg",
         hasSimilar && "lg:max-w-6xl",
       )}
     >
@@ -154,7 +154,7 @@ function Description({ id }: { id: string }) {
         type="button"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1 text-sm font-semibold hover:underline"
+        className="-my-2 flex items-center gap-1 py-2 text-sm font-semibold hover:underline"
       >
         {isOpen ? "Hide description" : "Show description"}
         <ChevronDown className={cn("size-4", isOpen && "rotate-180")} />
