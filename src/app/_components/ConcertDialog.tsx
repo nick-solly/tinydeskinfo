@@ -3,6 +3,7 @@
 import { ChevronDown, Globe, SquarePlay } from "lucide-react";
 import { useState } from "react";
 
+import { ButtonLabel } from "~/app/_components/ButtonLabel";
 import { ConcertCard } from "~/app/_components/ConcertCard";
 import { FavouriteButton } from "~/app/_components/FavouriteButton";
 import { Modal } from "~/app/_components/Modal";
@@ -60,29 +61,33 @@ export function ConcertDialog({
           className="aspect-video w-full bg-black lg:col-start-1"
         />
         <div className="grid gap-4 p-4 sm:px-6 lg:col-start-1">
-          <p className="text-sm text-muted-foreground">
-            {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
-            {formatDuration(concert.duration)}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <a
-                href={`https://www.youtube.com/watch?v=${concert.id}`}
-                target="_blank"
-              >
-                <SquarePlay />
-                Watch on YouTube
-              </a>
-            </Button>
-            {concert.website && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <p className="text-sm text-muted-foreground">
+              {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
+              {formatDuration(concert.duration)}
+            </p>
+            {/* On a phone, the buttons share the full width. The small spaces keep them beside a long date
+            line on a laptop, also with the text "Remove from favourites". */}
+            <div className="flex gap-2 max-sm:w-full [&>*]:gap-1.5 [&>*]:px-2.5 max-sm:[&>*]:flex-1 max-sm:[&>*]:px-2">
               <Button variant="outline" size="sm" asChild>
-                <a href={concert.website} target="_blank">
-                  <Globe />
-                  Visit website
+                <a
+                  href={`https://www.youtube.com/watch?v=${concert.id}`}
+                  target="_blank"
+                >
+                  <SquarePlay />
+                  <ButtonLabel full="Watch on YouTube" short="YouTube" />
                 </a>
               </Button>
-            )}
-            <FavouriteButton id={concert.id} />
+              {concert.website && (
+                <Button variant="outline" size="sm" asChild>
+                  <a href={concert.website} target="_blank">
+                    <Globe />
+                    <ButtonLabel full="Visit website" short="Website" />
+                  </a>
+                </Button>
+              )}
+              <FavouriteButton id={concert.id} />
+            </div>
           </div>
           {tags.length > 0 && (
             // On a phone, one line that scrolls sideways, up to the edges of the screen. The vertical
