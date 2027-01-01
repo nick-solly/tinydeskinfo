@@ -66,6 +66,24 @@ test.each([
   ],
   [["delete-image-tags"], { command: "delete-image-tags", ...NO_CHANGE }],
   [
+    ["find-sites", "--scheduled"],
+    { command: "find-sites", ...NO_CHANGE, scheduled: true },
+  ],
+  [["check-sites"], { command: "check-sites", ...NO_CHANGE }],
+  [
+    ["set-site", "Agnes Obel", "--url", "https://www.agnesobel.com/"],
+    {
+      command: "set-site",
+      artist: "Agnes Obel",
+      url: "https://www.agnesobel.com/",
+      ...NO_CHANGE,
+    },
+  ],
+  [
+    ["set-site", "Dark Meat", "--none"],
+    { command: "set-site", artist: "Dark Meat", url: null, ...NO_CHANGE },
+  ],
+  [
     ["delete-knowledge-tags"],
     { command: "delete-knowledge-tags", ...NO_CHANGE },
   ],
@@ -130,4 +148,18 @@ test("gives one line when an option value looks like an option", () => {
   expect(() => parseCommand(correct("--artist", "-M-"))).toThrow(
     /^[^\n]*ambiguous[^\n]*$/,
   );
+});
+
+test.each([
+  [["set-site", "Moby"], "either --url <address> or --none"],
+  [
+    ["set-site", "Moby", "--none", "--url", "https://moby.com"],
+    "either --url <address> or --none",
+  ],
+  [["set-site", "Moby", "--url", "moby.com"], "must be a full address"],
+  [["set-site", "--none"], "needs the name of the artist"],
+  [["find-sites", "Moby"], "It always works on all artists"],
+  [["check-sites", "--scheduled"], "does not accept --scheduled"],
+])("refuses %j", (argv, message) => {
+  expect(() => parseCommand(argv)).toThrow(message);
 });

@@ -11,6 +11,9 @@ import { serveReview } from "./review.ts";
 import { runTagger } from "./run.ts";
 import { assertWriteAllowed, describeDatabase } from "./safety.ts";
 import { formatScores, type Review } from "./score.ts";
+import { openPage } from "./sites/page.ts";
+import { checkSites, findSites } from "./sites/run.ts";
+import { requireArtist, setSite } from "./sites/store.ts";
 import {
   connect,
   countTags,
@@ -18,6 +21,7 @@ import {
   loadCandidates,
   requireConcert,
   saveCorrection,
+  type Database,
 } from "./store.ts";
 import { loadTrial, runTrial } from "./trial.ts";
 
@@ -39,11 +43,30 @@ const HELP = `pnpm tagger <command>
       If the id starts with "-", put it last, after "--"
   delete-image-tags      Delete every tag that came from an image
   delete-knowledge-tags  Delete every genre that the model knew without support in the text
+  find-sites             Search the website of each artist that was not searched yet
+      --scheduled        Stop if there is too much work
+  check-sites            Open every link again, and hide the ones that no longer belong to the
+                         artist
+  set-site <artist>      Set the website of one artist. Write the name as the site shows it
+      --url <address>, or --none for no website
 
 Commands that change the database do a dry run. Add --write to save, and
 --production if the database is not on this computer.`;
 
 const BATCHES_FILE = "run-batches.json";
+
+/** What the two jobs for websites need. */
+function siteDependencies(db: Database) {
+  let client: Anthropic | undefined;
+  return {
+    db,
+    openPage,
+    // Many searches at once can reach the rate limit, so the SDK tries longer than usual. A dry run
+    // does not ask anything, and then no key is needed.
+    ask: (params: Anthropic.MessageCreateParamsNonStreaming) =>
+      (client ??= new Anthropic({ maxRetries: 6 })).messages.create(params),
+  };
+}
 
 function requireEnv(name: string) {
   const value = process.env[name];
@@ -125,7 +148,10 @@ async function main() {
   console.log(`Database: ${describeDatabase(url)}`);
   assertWriteAllowed({ url, write, production });
   // Fail before any work or cost, not after.
-  if (args.command === "trial" || (args.command === "run" && write)) {
+  if (
+    args.command === "trial" ||
+    (write && ["run", "find-sites", "check-sites"].includes(args.command))
+  ) {
     requireEnv("ANTHROPIC_API_KEY");
   }
   if (write && production) {
@@ -223,6 +249,31 @@ async function main() {
           return;
         }
         await deleteTags(db, source);
+        break;
+      }
+      case "find-sites":
+      case "check-sites": {
+        const { report, ok } =
+          args.command === "find-sites"
+            ? await findSites(siteDependencies(db), {
+                write,
+                scheduled: args.scheduled,
+              })
+            : await checkSites(siteDependencies(db), { write });
+        console.log(report);
+        if (!write) return;
+        console.log(`\nReport: ${writeText(`${args.command}.txt`, report)}`);
+        if (!ok) process.exitCode = 1;
+        break;
+      }
+      case "set-site": {
+        console.log(`${args.artist}: ${args.url ?? "no website"}`);
+        if (!write) {
+          await requireArtist(db, args.artist);
+          console.log("Dry run. Add --write to save.");
+          return;
+        }
+        await setSite(db, args.artist, args.url);
         break;
       }
     }
