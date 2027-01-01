@@ -1,4 +1,5 @@
 import { FavouriteHeart } from "~/app/_components/FavouriteButton";
+import { useIsFavourite } from "~/app/_components/useFavourites";
 import { type Concert } from "~/lib/browse";
 import { formatDate, formatDuration, formatViews } from "~/lib/format";
 import { cn } from "~/lib/utils";
@@ -11,6 +12,8 @@ type ConcertCardProps = {
   asRow?: boolean;
   /** Shown in place of the date and the views. */
   note?: string;
+  /** Fades the picture if the visitor removed the concert from the favourites. */
+  fadeIfRemoved?: boolean;
 };
 
 export function ConcertCard({
@@ -19,7 +22,9 @@ export function ConcertCard({
   onOpen,
   asRow = false,
   note,
+  fadeIfRemoved = false,
 }: ConcertCardProps) {
+  const isRemoved = useIsFavourite(concert.id) === false && fadeIfRemoved;
   return (
     <div className="relative">
       <a
@@ -45,7 +50,11 @@ export function ConcertCard({
             width={320}
             height={180}
             loading="lazy"
-            className="aspect-video w-full rounded-md bg-muted object-cover"
+            className={cn(
+              "aspect-video w-full rounded-md bg-muted object-cover",
+              // Not the text, because it must stay easy to read.
+              isRemoved && "opacity-40",
+            )}
           />
           <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1 text-xs text-white">
             {formatDuration(concert.duration)}

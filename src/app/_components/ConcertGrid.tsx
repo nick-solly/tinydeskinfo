@@ -11,9 +11,16 @@ type ConcertGridProps = {
   concerts: Concert[];
   hrefFor: (id: string) => string;
   onOpen: (id: string) => void;
+  /** The grid shows the favourites, and also those that the visitor just removed. */
+  showsFavourites: boolean;
 };
 
-export function ConcertGrid({ concerts, hrefFor, onOpen }: ConcertGridProps) {
+export function ConcertGrid({
+  concerts,
+  hrefFor,
+  onOpen,
+  showsFavourites,
+}: ConcertGridProps) {
   const [count, setCount] = useState(STEP);
   const end = useRef<HTMLDivElement>(null);
   const hasMore = concerts.length > count;
@@ -41,6 +48,7 @@ export function ConcertGrid({ concerts, hrefFor, onOpen }: ConcertGridProps) {
               concert={concert}
               href={hrefFor(concert.id)}
               onOpen={onOpen}
+              fadeIfRemoved={showsFavourites}
             />
           </li>
         ))}
