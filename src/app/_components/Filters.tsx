@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 
 import { type Result, SIZES, toggleTag, type View } from "~/lib/browse";
 import { cn } from "~/lib/utils";
-import { type Tag, tagGroups } from "~/lib/vocabulary";
+import { type Facet, type Tag, tagGroups } from "~/lib/vocabulary";
 
 type FiltersProps = {
   view: View;
@@ -25,10 +25,13 @@ export function Filters({
 }: FiltersProps) {
   const total = (id: string) => totals.get(id) ?? 0;
   const isKnown = ({ id }: Tag) => total(id) > 0;
-  const genres = tagGroups("genre")
-    .map(({ broad }) => broad)
-    .filter(isKnown)
-    .sort((a, b) => total(b.id) - total(a.id));
+  /** The tags of a facet with one level, the most common first. */
+  const mostCommon = (facet: Exclude<Facet, "instrument">) =>
+    tagGroups(facet)
+      .map(({ broad }) => broad)
+      .filter(isKnown)
+      .sort((a, b) => total(b.id) - total(a.id));
+  const vibes = mostCommon("vibe");
   const instruments = tagGroups("instrument").filter(({ broad }) =>
     isKnown(broad),
   );
@@ -47,7 +50,8 @@ export function Filters({
 
   return (
     <div className="grid gap-6 text-sm">
-      <Section title="Genre">{genres.map(tagItem)}</Section>
+      <Section title="Genre">{mostCommon("genre").map(tagItem)}</Section>
+      {vibes.length > 0 && <Section title="Vibe">{vibes.map(tagItem)}</Section>}
       <Section title="Instrument">
         {instruments.map(({ broad, ...group }) => {
           const specific = group.specific.filter(isKnown);

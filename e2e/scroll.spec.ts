@@ -9,6 +9,9 @@ import {
   windowHeight,
 } from "./page";
 
+/** From this width, the window is also tall enough for all filters. */
+const VERY_LARGE = 2560;
+
 test("the page does not scroll sideways", async ({ page }) => {
   const extra = await page.evaluate(() => {
     const { scrollWidth, clientWidth } = document.documentElement;
@@ -33,6 +36,8 @@ test("the header stays and the filter panel fills the height below it", async ({
     const hidden = await panel
       .locator("> div")
       .evaluate((list) => list.scrollHeight - list.clientHeight);
+    // "chromium large screen" must stay tall enough, or no project checks the shorter panel.
+    if ((page.viewportSize()?.width ?? 0) >= VERY_LARGE) expect(hidden).toBe(0);
     if (hidden > 0) expect(bottom).toBeCloseTo(height, 0);
     else expect(bottom).toBeLessThanOrEqual(height);
   }

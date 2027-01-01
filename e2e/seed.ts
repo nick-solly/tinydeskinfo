@@ -5,7 +5,7 @@
 import postgres from "postgres";
 
 import { isLocalDatabase } from "../scripts/tagger/safety.ts";
-import { TAGS } from "../src/lib/vocabulary.ts";
+import { TAGS, tagIds } from "../src/lib/vocabulary.ts";
 
 const COUNT = 120;
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,6 +19,7 @@ if (!isLocalDatabase(url)) {
 
 const genres = TAGS.filter(({ facet }) => facet === "genre");
 const instruments = TAGS.filter(({ facet }) => facet === "instrument");
+const vibes = tagIds("vibe");
 
 /** Only the first sample has a website. Cards show the artist, and the tests find them by this text. */
 const WEBSITE = { artist: "Sample 0001", url: "https://example.com/" };
@@ -31,6 +32,10 @@ function tagsFor(index: number) {
       (step) => instruments[(index * 4 + step) % instruments.length]?.id,
     ),
     index % 2 === 0 ? "rock" : undefined,
+    // Each vibe in turn, then one concert without a vibe.
+    vibes[index % (vibes.length + 1)],
+    // One more for sample 0020, so that the vibes do not all have the same number of concerts.
+    index === 19 ? "joyful" : undefined,
   ];
   return [...new Set(ids)].filter((id) => id !== undefined);
 }

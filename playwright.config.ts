@@ -50,7 +50,8 @@ export default defineConfig({
     },
     {
       name: "chromium large screen",
-      use: { ...devices["Desktop Chrome"], ...size(2560, 1300) },
+      // Tall enough for all filters. See e2e/scroll.spec.ts.
+      use: { ...devices["Desktop Chrome"], ...size(2560, 1700) },
     },
     {
       name: "firefox phone",
