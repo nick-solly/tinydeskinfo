@@ -29,8 +29,9 @@ export function Suggestions({
       </div>
       {/* One line that scrolls sideways, up to the edges of the panel. The vertical padding leaves space
       for the focus ring, which overflow would cut. On a phone, the width of the cards leaves a part of the
-      third one visible, so that visitors see that the row scrolls. */}
-      <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 py-1">
+      third one visible, so that visitors see that the row scrolls. A swipe past the first card must not go
+      back in the browser history. */}
+      <ul className="-mx-4 flex gap-3 overflow-x-auto overscroll-x-contain px-4 py-1">
         {suggestions.map(({ concert, like }) => (
           <li
             key={concert.id}
