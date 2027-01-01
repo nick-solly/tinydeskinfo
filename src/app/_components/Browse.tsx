@@ -106,7 +106,8 @@ export function BrowseView({
     ids.filter((id) => onSite.has(id)).length;
 
   const showFavourites = view.favourites && !view.shared;
-  // The favourites when the visitor opened them. So the suggestions stay while the visitor presses hearts.
+  // The favourites when the visitor opened them. If there were none, the first ones that appear. So the
+  // suggestions stay while the visitor presses hearts.
   const [basis, setBasis] = useState<string[]>([]);
   const nextBasis = !showFavourites
     ? []

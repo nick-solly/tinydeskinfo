@@ -49,7 +49,7 @@ function vectorsOf(concerts: Concert[]): Map<string, Float64Array> {
       const values = weights.map(({ id, weight }) =>
         tags.has(id) ? weight : 0,
       );
-      // 1 for a concert without a tag that says anything, because 0 cannot divide.
+      // 1 for a concert without a tag that says anything, because a number cannot be divided by 0.
       const length = Math.hypot(...values) || 1;
       return [
         concert.id,
