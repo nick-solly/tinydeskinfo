@@ -154,7 +154,7 @@ test("a failed batch send says it may have been accepted and keeps earlier ids",
   await expect(
     askModel(client, STATE, 21, requests(21), SMALL_BATCHES).next(),
   ).rejects.toThrow(
-    /may still have been accepted.*--all again.*sent before this one: 1, with \d+ of 21 videos/,
+    /may still have been accepted.*--all again.*"All batches are sent" was already shown, leave out --all.*sent before this one: 1, with \d+ of 21 videos/,
   );
   expect(messages.batches.create).toHaveBeenCalledTimes(2);
   for (const [, options] of messages.batches.create.mock.calls) {

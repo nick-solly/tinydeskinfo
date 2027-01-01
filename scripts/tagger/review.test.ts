@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { createReviewServer } from "./review.ts";
 import type { Candidate } from "./store.ts";
+import { VIBE_TRIAL } from "./vibes/trial.ts";
 
 // In memory, so that a test never touches a real review in `.tagger/`.
 const files = vi.hoisted(() => new Map<string, string>());
@@ -102,6 +103,32 @@ test("a save from another website, or without an origin, is refused", async () =
     (await save("video-a", { Origin: "http://evil.example" })).status,
   ).toBe(403);
   expect(savedReview()).toEqual({ "video-b": entryB });
+});
+
+test("the review of the vibes has its own file, and offers only vibes", async () => {
+  const vibes = createReviewServer(sample, {}, VIBE_TRIAL);
+  vibes.listen(0, "127.0.0.1");
+  await once(vibes, "listening");
+  try {
+    const address = `http://127.0.0.1:${(vibes.address() as AddressInfo).port}`;
+    const { vocabulary } = (await (await fetch(`${address}/data`)).json()) as {
+      vocabulary: { facet: string }[];
+    };
+    expect(new Set(vocabulary.map(({ facet }) => facet))).toEqual(
+      new Set(["vibe"]),
+    );
+    await fetch(`${address}/save`, {
+      method: "POST",
+      headers: { Origin: address },
+      body: JSON.stringify({ id: "video-a", answer: entryA }),
+    });
+    expect(savedReview()).toEqual({ "video-b": entryB });
+    expect(JSON.parse(files.get("vibe-review.json") ?? "null")).toEqual({
+      "video-a": entryA,
+    });
+  } finally {
+    vibes.close();
+  }
 });
 
 test("the data is not cached and has no model names", async () => {
