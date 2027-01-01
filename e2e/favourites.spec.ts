@@ -254,24 +254,35 @@ test("two tabs keep the same list", async ({ page, context }) => {
   expect(await stored(page)).toBe(JSON.stringify([A, B]));
 });
 
-test("without storage, the hearts are hidden and a link still works", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
+const blockStorage = (page: Page) =>
+  page.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
       get() {
         throw new DOMException("Blocked", "SecurityError");
       },
     });
   });
+
+test("without storage, the hearts are hidden and a link still works", async ({
+  page,
+}) => {
+  await blockStorage(page);
   await open(page, `/#favourites=2:${A},${B}`);
   await expect(cards(page)).toHaveCount(2);
   await expect(heart(page, A)).toHaveCount(0);
   await expect(favouritesButton(page)).toHaveCount(0);
-  await expect(suggestions(page)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add to my favourites" }),
   ).toHaveCount(0);
+});
+
+test("without storage, there are no suggestions", async ({ page }) => {
+  await blockStorage(page);
+  await open(page, "/?favourites=1");
+  await expect(
+    page.getByText("Your browser does not allow this site to save favourites."),
+  ).toBeVisible();
+  await expect(suggestions(page)).toHaveCount(0);
 });
 
 test("suggestions are above the favourites, and a filter hides them", async ({
@@ -293,12 +304,22 @@ test("suggestions are above the favourites, and a filter hides them", async ({
   await expect(cards(page).first()).toContainText("Sample 0002");
   expect(await suggested(page).allTextContents()).toEqual(before);
 
+  // A favourite from the panel would leave it if the suggestions were calculated again.
+  const saved = suggestions(page)
+    .getByRole("button", { name: /^Favourite:/ })
+    .first();
+  await saved.click();
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+
   const search = page.getByLabel("Search artist or title");
   await search.fill("0001");
   await expect(suggestions(page)).toHaveCount(0);
   await search.fill("");
   await expect(suggested(page)).toHaveCount(6);
   expect(await suggested(page).allTextContents()).toEqual(before);
+  // It is a rock concert, and the next step counts the rock favourites.
+  await saved.click();
+  await expect(saved).toHaveAttribute("aria-pressed", "false");
 
   await page.goto("/?favourites=1&genre=rock");
   await expect(cards(page)).toHaveCount(1);
@@ -343,6 +364,8 @@ test("a suggestion opens, and closing returns to the favourites", async ({
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL("/?favourites=1");
   await expect(suggested(page)).toHaveCount(6);
+  await page.goForward();
+  await expect(dialog).toBeVisible();
 });
 
 test("the suggestions are one line, and the page does not scroll sideways", async ({
@@ -354,6 +377,10 @@ test("the suggestions are one line, and the page does not scroll sideways", asyn
   const last = suggested(page).last();
   expect((await boxOf(last)).y).toBeCloseTo(first.y, 0);
   expect(first.width).toBeLessThan((await boxOf(cards(page).first())).width);
+  await expect(suggestions(page).getByRole("list")).toHaveCSS(
+    "overflow-x",
+    "auto",
+  );
 
   const width = await page.evaluate(() => document.body.clientWidth);
   expect(
@@ -367,6 +394,36 @@ test("the suggestions are one line, and the page does not scroll sideways", asyn
       return box.x + box.width;
     })
     .toBeLessThanOrEqual(width);
+});
+
+test("a part of the next suggestion shows that the row scrolls", async ({
+  page,
+}) => {
+  await openWith(page, [A, B], "/?favourites=1");
+  await expect(suggested(page)).toHaveCount(6);
+  const row = await suggestions(page)
+    .getByRole("list")
+    .evaluate((list) => {
+      const edges = (element: Element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return { left, right };
+      };
+      return {
+        clientWidth: list.clientWidth,
+        scrollWidth: list.scrollWidth,
+        ...edges(list),
+        cards: [...list.querySelectorAll("li")].map(edges),
+      };
+    });
+
+  if (row.scrollWidth <= row.clientWidth + 1) {
+    expect(row.cards.at(-1)?.right).toBeLessThanOrEqual(row.right);
+    return;
+  }
+  const cut = row.cards.filter(
+    ({ left, right }) => left <= row.right - 15 && right > row.right + 1,
+  );
+  expect(cut).toHaveLength(1);
 });
 
 test("the concerts from a link have no suggestions", async ({ page }) => {
