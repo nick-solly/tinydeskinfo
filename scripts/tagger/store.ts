@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { and, eq, gte, ilike, max, ne, not } from "drizzle-orm";
+import { and, eq, gte, ilike, max, ne, not, notInArray } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
-import { findTag } from "../../src/lib/vocabulary.ts";
+import { findTag, tagIds } from "../../src/lib/vocabulary.ts";
 import * as schema from "../../src/server/db/schema.ts";
 import { concerts, concertTags, videos } from "../../src/server/db/schema.ts";
 import { isVisible, type Answer } from "./answer.ts";
@@ -16,6 +16,9 @@ export type Video = Pick<
   "id" | "title" | "description" | "duration" | "publishedAt"
 >;
 export type Candidate = { video: Video; concert: Concert | null };
+
+/** Vibes come from their own job, so the other jobs never delete them. */
+const isNoVibe = notInArray(concertTags.tag, tagIds("vibe"));
 
 export function connect(url: string) {
   const client = postgres(url, { prepare: false, max: 4 });
@@ -128,6 +131,7 @@ export async function saveConcert(
         and(
           eq(concertTags.videoId, video.id),
           ne(concertTags.source, "manual"),
+          isNoVibe,
         ),
       );
     if (visible && answer?.tags.length) {
@@ -243,13 +247,15 @@ export async function loadConcertsToCheck(db: Database) {
   };
 }
 
-/** The sources of tags that one command can delete for all videos. */
+/** The sources of genres and instruments that one command can delete for all videos. */
 type RemovableSource = "image" | "knowledge";
 
 export async function countTags(db: Database, source: RemovableSource) {
-  return db.$count(concertTags, eq(concertTags.source, source));
+  return db.$count(concertTags, and(eq(concertTags.source, source), isNoVibe));
 }
 
 export async function deleteTags(db: Database, source: RemovableSource) {
-  await db.delete(concertTags).where(eq(concertTags.source, source));
+  await db
+    .delete(concertTags)
+    .where(and(eq(concertTags.source, source), isNoVibe));
 }

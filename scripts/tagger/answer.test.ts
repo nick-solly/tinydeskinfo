@@ -103,6 +103,10 @@ test("refuses a tag that is not in the vocabulary", () => {
   expect(() => readAnswer(message({ tags: [tag("kazoo")] }), "desk")).toThrow();
 });
 
+test("refuses a vibe, because find-vibes asks for them", () => {
+  expect(() => readAnswer(message({ tags: [tag("calm")] }), "desk")).toThrow();
+});
+
 test.each(["refusal", "max_tokens", "schema_enforcement_failed"])(
   "refuses an answer that stopped with %s",
   (reason) => {
