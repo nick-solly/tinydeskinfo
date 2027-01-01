@@ -71,8 +71,9 @@ A vibe is how the music of a concert feels, for example "Calm". Its own command 
 the artist and the description:
 
 - `find-vibes` asks for each concert that visitors can see and that is new, or has a new title, artist or
-  description. The dry run shows how many, and the cost. `--all` asks for all of them again. No workflow
-  runs it yet, so run it by hand.
+  description. The dry run shows how many, and the cost. `--all` asks for all of them again.
+  "Tag new concerts" runs it every day, after the tags. If more than 20 concerts need a vibe, it stops
+  before any cost. Then run it by hand, for example after a large `run`.
 - `run` never changes vibes, and `find-vibes` never changes genres or instruments.
 - `trial --vibes`, `review --vibes` and `import-review <file> --vibes` compare the models on 50 concerts.
   `trial --vibes` costs money at once (less than USD 1). With `--write`, `import-review` also saves the

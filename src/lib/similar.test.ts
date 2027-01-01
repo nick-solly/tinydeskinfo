@@ -108,24 +108,55 @@ test("returns nothing if no tag says anything", () => {
   expect(similar(concert("open"), concert("other"))).toEqual([]);
 });
 
-test("vibes do not count yet", () => {
-  // Only the vibe is shared.
-  expect(
-    similar(
-      concert("open", { tags: ["jazz", "calm"] }),
-      concert("calm", { tags: ["rock", "calm"] }),
-      concert("other", { tags: ["folk"] }),
-    ),
-  ).toEqual([]);
-  // The same genre, so the id decides and not the vibe.
-  expect(
-    similar(
-      concert("open", { tags: ["jazz", "calm"] }),
-      concert("z-calm", { tags: ["jazz", "calm"] }),
-      concert("a-energetic", { tags: ["jazz", "energetic"] }),
-      concert("other", { tags: ["rock"] }),
-    ),
-  ).toEqual(["a-energetic", "z-calm"]);
+test("a shared vibe decides between two concerts that are otherwise equal", () => {
+  const result = similar(
+    concert("open", { tags: ["jazz", "calm"] }),
+    concert("a-energetic", { tags: ["jazz", "energetic"] }),
+    concert("z-calm", { tags: ["jazz", "calm"] }),
+    concert("other", { tags: ["rock"] }),
+  );
+  expect(result).toEqual(["z-calm", "a-energetic"]);
+});
+
+test("a rare vibe counts more than a common one", () => {
+  const result = similar(
+    concert("open", { tags: ["tender", "calm"] }),
+    concert("a-common", { tags: ["tender"] }),
+    concert("z-rare", { tags: ["calm"] }),
+    concert("other-1", { tags: ["tender"] }),
+    concert("other-2", { tags: ["rock"] }),
+  );
+  expect(result[0]).toBe("z-rare");
+});
+
+test("a vibe does not count more than an equally rare genre", () => {
+  const result = similar(
+    concert("open", { tags: ["jazz", "calm"] }),
+    concert("a-vibe", { tags: ["calm"] }),
+    concert("z-genre", { tags: ["jazz"] }),
+    concert("other", { tags: ["rock"] }),
+  );
+  expect(result).toEqual(["z-genre", "a-vibe"]);
+});
+
+test("an instrument counts more than an equally rare vibe", () => {
+  const result = similar(
+    concert("open", { tags: ["brass", "calm"] }),
+    concert("a-vibe", { tags: ["calm"] }),
+    concert("z-instrument", { tags: ["brass"] }),
+    concert("other", { tags: ["rock"] }),
+  );
+  expect(result).toEqual(["z-instrument", "a-vibe"]);
+});
+
+test("a concert without a vibe still has similar concerts", () => {
+  const result = similar(
+    concert("open", { tags: ["jazz"] }),
+    concert("a-calm", { tags: ["jazz", "calm"] }),
+    concert("z-no-vibe", { tags: ["jazz"] }),
+    concert("other", { tags: ["rock"] }),
+  );
+  expect(result).toEqual(["z-no-vibe", "a-calm"]);
 });
 
 /** The ids of the suggestions, each with the id of the favourite that it is like. */
@@ -159,6 +190,23 @@ test("a small part of the favourites also gets a suggestion", () => {
     1,
   );
   expect(result[2]).toMatch(/^new-country-/);
+});
+
+test("a vibe that several favourites share decides between equal suggestions", () => {
+  const folk = several(3, "favourite", ["folk-and-americana", "calm"]);
+  const result = suggested(
+    folk.map(({ id }) => id),
+    [
+      ...folk,
+      concert("a-energetic", { tags: ["folk-and-americana", "energetic"] }),
+      concert("z-calm", { tags: ["folk-and-americana", "calm"] }),
+      concert("other", { tags: ["rock"] }),
+    ],
+  );
+  expect(result).toEqual([
+    "z-calm like favourite-0",
+    "a-energetic like favourite-0",
+  ]);
 });
 
 test("one strong similarity counts more than several weak ones", () => {

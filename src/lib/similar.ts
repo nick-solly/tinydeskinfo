@@ -1,8 +1,12 @@
 import { type Concert, countTags } from "~/lib/browse";
-import { findTag, withBroadTags } from "~/lib/vocabulary";
+import { type Facet, findTag, withBroadTags } from "~/lib/vocabulary";
 
 const MAX_RESULTS = 6;
-const GENRE_WEIGHT = 2;
+/**
+ * How much each kind of tag counts. With a higher weight for vibes, a visitor with 9 rock favourites and
+ * 1 latin favourite gets a latin suggestion less often.
+ */
+const WEIGHTS: Record<Facet, number> = { genre: 2, vibe: 0.7, instrument: 1 };
 /** How fast a favourite counts less after the choice of a concert that is similar to it. */
 const COVERED_WEIGHT = 2;
 
@@ -31,21 +35,17 @@ const round = (score: number) => Math.round(score * 1e9) / 1e9;
 const knownVectors = new WeakMap<Concert[], Map<string, Float64Array>>();
 
 /**
- * For each concert, a number for each tag: a rare tag counts more than a common one, and a genre counts
- * double. Divided by the length, so that `similarity` needs only one sum.
+ * For each concert, a number for each tag: its weight, and more for a rare tag than for a common one.
+ * Divided by the length, so that `similarity` needs only one sum.
  */
 function vectorsOf(concerts: Concert[]): Map<string, Float64Array> {
   const known = knownVectors.get(concerts);
   if (known) return known;
 
-  const weights = [...countTags(concerts)]
-    // Vibes do not count yet. Their weight is measured after the first full run.
-    .filter(([id]) => findTag(id)?.facet !== "vibe")
-    .map(([id, count]) => {
-      const rarity = Math.log(concerts.length / count);
-      const isGenre = findTag(id)?.facet === "genre";
-      return { id, weight: isGenre ? rarity * GENRE_WEIGHT : rarity };
-    });
+  const weights = [...countTags(concerts)].map(([id, count]) => {
+    const rarity = Math.log(concerts.length / count);
+    return { id, weight: rarity * WEIGHTS[findTag(id)?.facet ?? "instrument"] };
+  });
   const vectors = new Map(
     concerts.map((concert) => {
       const tags = withBroadTags(concert.tags);

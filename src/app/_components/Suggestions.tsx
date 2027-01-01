@@ -24,7 +24,8 @@ export function Suggestions({
         </h2>
         {/* YouTube asks for a clear notice beside data that is not its own (III.E.4.h). */}
         <p className="text-sm">
-          Chosen by this site from genres and instruments, not by YouTube.
+          Chosen by this site from genres, vibes and instruments, not by
+          YouTube.
         </p>
       </div>
       {/* One line that scrolls sideways, up to the edges of the panel. The vertical padding leaves space

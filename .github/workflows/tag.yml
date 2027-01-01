@@ -26,12 +26,19 @@ jobs:
         with:
           node-version-file: package.json
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
       - run: pnpm tagger run --scheduled --write --production
         env: &secrets
           DATABASE_URL: ${{ secrets.TAGGER_DATABASE_URL }}
           REVALIDATE_URL: ${{ secrets.REVALIDATE_URL }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # The step above is first, because it saves the new concerts. If a step fails, the next ones still
+      # run, and the job fails.
+      - run: pnpm tagger find-vibes --scheduled --write --production
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env: *secrets
       - run: pnpm tagger find-sites --scheduled --write --production
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env: *secrets
