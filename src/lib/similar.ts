@@ -31,25 +31,34 @@ const round = (score: number) => Math.round(score * 1e9) / 1e9;
  * For each concert, a number for each tag: a rare tag counts more than a common one, and a genre counts
  * double. Divided by the length, so that `similarity` needs only one sum.
  */
+/** The list of concerts does not change while the page is open, so its vectors are needed only once. */
+const knownVectors = new WeakMap<Concert[], Map<string, Float64Array>>();
+
 function vectorsOf(concerts: Concert[]): Map<string, Float64Array> {
+  const known = knownVectors.get(concerts);
+  if (known) return known;
+
   const weights = [...countTags(concerts)].map(([id, count]) => {
     const rarity = Math.log(concerts.length / count);
     const isGenre = findTag(id)?.facet === "genre";
     return { id, weight: isGenre ? rarity * GENRE_WEIGHT : rarity };
   });
-  return new Map(
+  const vectors = new Map(
     concerts.map((concert) => {
       const tags = withBroadTags(concert.tags);
       const values = weights.map(({ id, weight }) =>
         tags.has(id) ? weight : 0,
       );
-      const length = Math.hypot(...values);
+      // 1 for a concert without a tag that says anything, because 0 cannot divide.
+      const length = Math.hypot(...values) || 1;
       return [
         concert.id,
-        Float64Array.from(values, (value) => (length > 0 ? value / length : 0)),
+        new Float64Array(values.map((value) => value / length)),
       ];
     }),
   );
+  knownVectors.set(concerts, vectors);
+  return vectors;
 }
 
 /** Cosine similarity: 0 if nothing is shared, 1 if the tags are the same. */
