@@ -4,6 +4,7 @@ import {
   addsNothing,
   findTag,
   tagGroups,
+  tagIds,
   TAGS,
   tagsToShow,
   withBroadTags,
@@ -31,6 +32,25 @@ test("genres have one level", () => {
   }
   expect(findTag("r-and-b-and-soul")?.label).toBe("R&B and soul");
   expect(findTag("cumbia")).toBeUndefined();
+});
+
+test("vibes have one level", () => {
+  const vibes = tagGroups("vibe");
+  expect(vibes).toHaveLength(9);
+  for (const { broad, specific } of vibes) {
+    expect(broad.includes).toBeTruthy();
+    expect(specific).toEqual([]);
+  }
+  expect(findTag("calm")).toMatchObject({ label: "Calm", facet: "vibe" });
+});
+
+test("lists the ids of one facet", () => {
+  expect(tagIds("vibe")).toContain("tender");
+  expect(tagIds("vibe")).not.toContain("jazz");
+  expect(tagIds("instrument")).toContain("piano");
+  expect(
+    [...tagIds("genre"), ...tagIds("vibe"), ...tagIds("instrument")].sort(),
+  ).toEqual(TAGS.map(({ id }) => id).sort());
 });
 
 test("the groups contain every instrument once, below its broad tag", () => {

@@ -38,7 +38,7 @@ export type Sort = (typeof SORTS)[number]["id"];
 
 /** Everything that the URL stores. */
 export type View = {
-  /** Ids of genres and instruments. A concert must have all of them. */
+  /** Ids of genres, vibes and instruments. A concert must have all of them. */
   tags: string[];
   from: number | null;
   to: number | null;
@@ -77,6 +77,7 @@ export function parseView(
   const list = (name: string) => params.get(name)?.split(",") ?? [];
   const tags = [
     ...list("genre").filter((id) => findTag(id)?.facet === "genre"),
+    ...list("vibe").filter((id) => findTag(id)?.facet === "vibe"),
     ...list("instrument").filter((id) => findTag(id)?.facet === "instrument"),
   ];
   const year = (name: string) =>
@@ -103,6 +104,7 @@ export function viewUrl(view: View): string {
     view.tags.filter((id) => findTag(id)?.facet === facet).join(",");
   const values = {
     genre: ids("genre"),
+    vibe: ids("vibe"),
     instrument: ids("instrument"),
     from: view.from,
     to: view.to,

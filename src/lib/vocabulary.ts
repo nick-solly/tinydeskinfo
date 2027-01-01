@@ -1,14 +1,14 @@
-export type Facet = "genre" | "instrument";
+export type Facet = "genre" | "vibe" | "instrument";
 
 export type Tag = {
   id: string;
   label: string;
   facet: Facet;
-  /** Only for genres: what belongs to it. */
+  /** Only for genres and vibes: what belongs to it. */
   includes?: string;
 };
 
-/** "Keys" with "Piano", "Organ" and so on. Genres and "Drums" have no specific tags. */
+/** "Keys" with "Piano", "Organ" and so on. Genres, vibes and "Drums" have no specific tags. */
 export type TagGroup = { broad: Tag; specific: Tag[] };
 
 /** Genres have one level. The text says what belongs to the genre, and helps the model to choose. */
@@ -31,6 +31,22 @@ const GENRES: Record<string, string> = {
     "traditional music that no other genre covers, such as Persian, Arabic, Indian classical, flamenco, klezmer",
   Experimental: "avant-garde, noise, sound art",
   "Musical theatre": "songs from musicals",
+};
+
+/**
+ * How the music of the set feels. Vibes have one level. There is no "Intimate", because almost every
+ * Tiny Desk concert is intimate.
+ */
+const VIBES: Record<string, string> = {
+  Calm: "gentle, peaceful, meditative",
+  Tender: "intimate, vulnerable, romantic",
+  Joyful: "uplifting, celebratory",
+  Melancholy: "sad, wistful, mournful",
+  Energetic: "lively, raucous, explosive",
+  Groovy: "danceable, funky",
+  Dreamy: "ethereal, hypnotic, haunting",
+  Playful: "funny, whimsical, witty",
+  Intense: "fierce, raw, cathartic",
 };
 
 /**
@@ -98,10 +114,11 @@ function toId(label: string) {
     .replaceAll(/[^a-z]+/g, "-");
 }
 
-const genres = Object.entries(GENRES).map(([label, includes]): TagGroup => ({
-  broad: { id: toId(label), label, facet: "genre", includes },
-  specific: [],
-}));
+const oneLevel = (facet: Facet, labels: Record<string, string>) =>
+  Object.entries(labels).map(([label, includes]): TagGroup => ({
+    broad: { id: toId(label), label, facet, includes },
+    specific: [],
+  }));
 
 const instrument = (label: string): Tag => ({
   id: toId(label),
@@ -115,7 +132,11 @@ const instruments = Object.entries(INSTRUMENTS).map(
   }),
 );
 
-const GROUPS = [...genres, ...instruments];
+const GROUPS = [
+  ...oneLevel("genre", GENRES),
+  ...oneLevel("vibe", VIBES),
+  ...instruments,
+];
 
 export const TAGS: Tag[] = GROUPS.flatMap(({ broad, specific }) => [
   broad,
@@ -137,6 +158,10 @@ export function findTag(id: string): Tag | undefined {
 
 export function tagGroups(facet: Facet): TagGroup[] {
   return GROUPS.filter(({ broad }) => broad.facet === facet);
+}
+
+export function tagIds(facet: Facet): string[] {
+  return TAGS.filter((tag) => tag.facet === facet).map(({ id }) => id);
 }
 
 /**
