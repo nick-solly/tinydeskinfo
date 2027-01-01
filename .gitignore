@@ -10,6 +10,7 @@
 
 # testing
 /coverage
+/test-results/
 
 # database
 /prisma/db.sqlite
