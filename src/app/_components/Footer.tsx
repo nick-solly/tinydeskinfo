@@ -22,9 +22,6 @@ export function Footer({ className }: { className?: string }) {
         .
       </p>
       <p className="flex flex-wrap gap-x-4">
-        <Link href="/about" className="underline">
-          About
-        </Link>
         <Link href="/privacy" className="underline">
           Privacy
         </Link>
