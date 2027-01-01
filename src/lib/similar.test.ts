@@ -128,14 +128,32 @@ test("a small part of the favourites also gets a suggestion", () => {
     [
       ...jazz,
       ...country,
-      ...several(10, "jazz", ["jazz"]),
-      ...several(10, "country", ["country"]),
-      ...several(10, "rock", ["rock"]),
+      ...several(10, "new-jazz", ["jazz"]),
+      ...several(10, "new-country", ["country"]),
+      ...several(10, "new-rock", ["rock"]),
     ],
   );
   expect(result).toHaveLength(6);
-  expect(result.filter((text) => text.startsWith("jazz-"))).toHaveLength(5);
-  expect(result.filter((text) => text.startsWith("country-"))).toHaveLength(1);
+  expect(result.filter((text) => text.startsWith("new-jazz-"))).toHaveLength(5);
+  expect(result.filter((text) => text.startsWith("new-country-"))).toHaveLength(
+    1,
+  );
+  expect(result[2]).toMatch(/^new-country-/);
+});
+
+test("one strong similarity counts more than several weak ones", () => {
+  const concerts = [
+    concert("jazz", { tags: ["jazz"] }),
+    concert("country", { tags: ["country"] }),
+    concert("mix", { tags: ["jazz", "country", "rock"] }),
+    concert("new-jazz", { tags: ["jazz"] }),
+    concert("rock-1", { tags: ["rock"] }),
+    concert("rock-2", { tags: ["rock"] }),
+  ];
+  expect(suggested(["jazz", "country"], concerts)).toEqual([
+    "new-jazz like jazz",
+    "mix like country",
+  ]);
 });
 
 test("a suggestion names the most similar favourite, or the first if equal", () => {
