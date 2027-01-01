@@ -114,7 +114,8 @@ export function ConcertDialog({
               <h3 className="font-bold">More like this</h3>
               {/* YouTube asks for a clear notice beside data that is not its own (III.E.4.h). */}
               <p className="text-sm text-muted-foreground">
-                Chosen by this site from genres and instruments, not by YouTube.
+                Chosen by this site from genres, vibes and instruments, not by
+                YouTube.
               </p>
             </div>
             <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-3">

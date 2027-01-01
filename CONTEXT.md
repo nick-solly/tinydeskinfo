@@ -22,8 +22,8 @@ The words that the code, the tests and the documents use.
 - **Favourite:** a concert that a visitor marked with the heart. The list of ids is only in the
   `localStorage` of their browser.
 - **Suggestion:** a concert that is similar to the favourites of a visitor, and was not one of them when
-  the visitor opened the favourites. The browser chooses it from genres and instruments, so the
-  favourites do not leave the browser.
+  the visitor opened the favourites. The browser chooses it from genres, vibes and instruments, so
+  the favourites do not leave the browser.
 - **List from a link:** the concerts in a link that a visitor copied from their favourites. The ids are in
   the part of the URL after `#`, which browsers do not send to the server. They are not favourites until
   the visitor adds them.
