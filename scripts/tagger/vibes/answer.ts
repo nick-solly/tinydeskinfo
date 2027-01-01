@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { z } from "zod/v4";
+import { z } from "zod";
 
 import { tagIds } from "../../../src/lib/vocabulary.ts";
 import type { AnswerTag } from "../answer.ts";
