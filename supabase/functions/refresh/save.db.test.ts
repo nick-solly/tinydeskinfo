@@ -34,7 +34,7 @@ function videoId(n: number) {
   return `video-${String(n).padStart(5, "0")}`;
 }
 
-/** A row as index.ts makes it from a YouTube answer. */
+/** A row as youtube.ts makes it from a YouTube answer. */
 function row(n: number, values: Partial<typeof videos.$inferInsert> = {}) {
   return {
     id: videoId(n),
