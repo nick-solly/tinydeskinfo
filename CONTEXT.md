@@ -21,3 +21,6 @@ The words that the code, the tests and the documents use.
 - **List from a link:** the concerts in a link that a visitor copied from their favourites. The ids are in
   the part of the URL after `#`, which browsers do not send to the server. They are not favourites until
   the visitor adds them.
+- **Artist's website:** a site that the artist runs, or that is run for them. A page of a label, a shop, a
+  venue or a social network is not one. A link is shown only after a check of the page, or if a person set
+  it.

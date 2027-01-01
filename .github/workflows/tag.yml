@@ -28,8 +28,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm tagger run --scheduled --write --production
-        env:
+        env: &secrets
           DATABASE_URL: ${{ secrets.TAGGER_DATABASE_URL }}
           REVALIDATE_URL: ${{ secrets.REVALIDATE_URL }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - run: pnpm tagger find-sites --scheduled --write --production
+        env: *secrets
