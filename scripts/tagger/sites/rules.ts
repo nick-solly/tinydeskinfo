@@ -47,6 +47,12 @@ export function isPublicAddress(value: string) {
   );
 }
 
+/**
+ * The address in its full form. The parser also accepts "https:/example.com", but in a link on our site
+ * a browser reads that as one of our own pages.
+ */
+export const fullAddress = (value: string) => new URL(value).href;
+
 const hostOf = (address: string) =>
   new URL(address).hostname.replace(/^www\./, "");
 

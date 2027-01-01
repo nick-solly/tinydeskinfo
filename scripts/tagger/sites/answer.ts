@@ -4,13 +4,17 @@ import type { z } from "zod/v4";
 /** Who is meant. Several artists can have the same name, so the model also gets one concert. */
 export type Artist = { name: string; title: string; description: string };
 
+/** The start of a text. It never ends with half of an emoji, because the API refuses that. */
+export const cut = (text: string, length: number) =>
+  text.slice(0, length).replace(/[\uD800-\uDBFF]$/, "");
+
 export function describeArtist({ name, title, description }: Artist) {
   return [
     `Artist: ${name}`,
     `Concert title: ${title}`,
     "",
     "<concert>",
-    description.slice(0, 1500),
+    cut(description, 1500),
     "</concert>",
   ].join("\n");
 }

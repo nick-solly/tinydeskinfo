@@ -1,3 +1,4 @@
+import { cut } from "./answer.ts";
 import { isPublicAddress, isSameSite, type PageCheck } from "./rules.ts";
 
 /** What a visitor of the page reads. */
@@ -75,9 +76,12 @@ async function readStart(response: Response) {
   return html;
 }
 
-/** Good enough for a model to read. It is never shown as HTML. */
+/**
+ * Good enough for a model to read. It is never shown as HTML. No pattern here may search to the end of
+ * the page again and again, because a bad page could then block the whole run for minutes.
+ */
 export function readHtml(address: string, html: string): PageContent {
-  const summary = [...html.matchAll(/<meta\b[^>]*>/gi)]
+  const summary = [...html.matchAll(/<meta\b[^<>]*>/gi)]
     .map(([tag]) => tag)
     .filter((tag) => /description|og:title|og:site_name/i.test(tag))
     .map((tag) => /content=(?:"([^"]*)"|'([^']*)')/i.exec(tag))
@@ -86,17 +90,37 @@ export function readHtml(address: string, html: string): PageContent {
     .join(" | ");
   return {
     address,
-    title: toText(/<title[^>]*>([^<]*)/i.exec(html)?.[1] ?? "").slice(0, 200),
-    summary: toText(summary).slice(0, 600),
-    text: toText(html).slice(0, 3000),
+    title: cut(toText(/<title[^<>]*>([^<]*)/i.exec(html)?.[1] ?? ""), 200),
+    summary: cut(toText(summary), 600),
+    text: cut(toText(html), 3000),
   };
 }
 
 function toText(html: string) {
-  return html
-    .replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+  return withoutHiddenParts(html)
+    .replace(/<[^<>]+>/g, " ")
     .replace(/&[#\w]+;/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Removes the scripts, styles and drawings. */
+function withoutHiddenParts(html: string) {
+  const start = /<(script|style|noscript|svg)\b/gi;
+  const neverEnds = new Set<string>();
+  let result = "";
+  let position = 0;
+  for (let match = start.exec(html); match; match = start.exec(html)) {
+    const name = match[1]!.toLowerCase();
+    if (neverEnds.has(name)) continue;
+    const end = new RegExp(`</${name}>`, "gi");
+    end.lastIndex = start.lastIndex;
+    if (!end.test(html)) {
+      neverEnds.add(name);
+      continue;
+    }
+    result += `${html.slice(position, match.index)} `;
+    position = start.lastIndex = end.lastIndex;
+  }
+  return result + html.slice(position);
 }

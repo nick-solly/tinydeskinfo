@@ -31,6 +31,8 @@ export type SiteDependencies = {
     params: Anthropic.MessageCreateParamsNonStreaming,
   ) => Promise<Pick<Anthropic.Message, "stop_reason" | "content">>;
   openPage: (url: string) => Promise<OpenedPage>;
+  /** Waits before pages that did not load are opened again. A website can be away for a minute. */
+  pause: () => Promise<void>;
 };
 
 type Report = { report: string; ok: boolean };
@@ -38,7 +40,7 @@ type Checked = { name: string; url: string; check: PageCheck };
 
 /** Searches the website of each artist that was not searched yet. */
 export async function findSites(
-  { db, ask, openPage }: SiteDependencies,
+  { db, ask, openPage, pause }: SiteDependencies,
   options: { write: boolean; scheduled: boolean },
 ): Promise<Report> {
   const artists = await loadArtistsToSearch(db);
@@ -76,6 +78,10 @@ export async function findSites(
       failures.push(`${name}: ${String(error)}`);
       return;
     }
+    if (url && check?.result === "failed") {
+      toRetry.push({ ...artist, url });
+      return;
+    }
     // A database error stops the run. Everything that is saved stays, so the next run does not pay
     // for it again.
     await saveSearch(db, name, {
@@ -84,23 +90,27 @@ export async function findSites(
       note: check?.note ?? reason,
       isChecked: check !== null,
     });
-    if (!url || !check) withoutSite.push(`${name}: ${reason}`);
-    else if (check.result === "failed") toRetry.push({ ...artist, url });
-    else checked.push({ name, url, check });
+    if (url && check) checked.push({ name, url, check });
+    else withoutSite.push(`${name}: ${reason}`);
   });
 
-  // A website can be away for a minute.
+  if (toRetry.length > 0) await pause();
   await inParallel(toRetry, async (artist) => {
     const { name, url } = artist;
     let check: PageCheck;
     try {
       check = await checkPage({ ask, openPage }, artist, url);
     } catch (error) {
-      check = { result: "failed", note: String(error) };
+      // The model failed, not the website. Nothing is saved, so the next run searches again.
+      failures.push(`${name}: ${String(error)}`);
+      return;
     }
-    await saveChecks(db, [
-      { name, url, isShown: isShownAfter(check, false), note: check.note },
-    ]);
+    await saveSearch(db, name, {
+      url,
+      isShown: isShownAfter(check, false),
+      note: check.note,
+      isChecked: true,
+    });
     checked.push({ name, url, check });
   });
 
@@ -123,7 +133,7 @@ export async function findSites(
 
 /** Opens every link again, and hides the ones that no longer belong to the artist. */
 export async function checkSites(
-  { db, ask, openPage }: SiteDependencies,
+  { db, ask, openPage, pause }: SiteDependencies,
   options: { write: boolean },
 ): Promise<Report> {
   const sites = await loadSites(db);
@@ -151,12 +161,11 @@ export async function checkSites(
       }
     });
   await checkAll(sites);
-  // A website can be away for a minute.
-  await checkAll(
-    sites.filter(
-      (site) => failures.has(site) || checks.get(site)?.result === "failed",
-    ),
+  const toRetry = sites.filter(
+    (site) => failures.has(site) || checks.get(site)?.result === "failed",
   );
+  if (toRetry.length > 0) await pause();
+  await checkAll(toRetry);
 
   const results = [...checks].map(([site, check]) => ({
     ...site,

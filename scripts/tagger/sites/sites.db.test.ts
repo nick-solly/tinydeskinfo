@@ -41,6 +41,9 @@ describe.skipIf(!url)("websites with a database", () => {
   let pages: Record<string, Result[]>;
   let searched: string[];
   let opened: string[];
+  /** How many pages were opened before each pause. */
+  let pauses: number[];
+  let failJudge: boolean;
   let beforeSearch: (artist: string) => Promise<unknown>;
 
   beforeAll(async () => {
@@ -53,6 +56,8 @@ describe.skipIf(!url)("websites with a database", () => {
     pages = {};
     searched = [];
     opened = [];
+    pauses = [];
+    failJudge = false;
     beforeSearch = async () => undefined;
     /* eslint-disable drizzle/enforce-delete-with-where -- local test database */
     await connection.db.delete(videos);
@@ -100,6 +105,7 @@ describe.skipIf(!url)("websites with a database", () => {
     }: Anthropic.MessageCreateParamsNonStreaming) => {
       const question = messages[0]!.content as string;
       if (!tools) {
+        if (failJudge) throw new Error("overloaded");
         const verdict = /^Text: (.*)$/m.exec(question)![1];
         return reply({ verdict, reason: `It says ${verdict}` });
       }
@@ -110,6 +116,9 @@ describe.skipIf(!url)("websites with a database", () => {
         url: withoutSite.includes(artist) ? null : addressOf(artist),
         reason: "Found",
       });
+    },
+    pause: async () => {
+      pauses.push(opened.length);
     },
     openPage: async (address: string): Promise<OpenedPage> => {
       opened.push(address);
@@ -203,6 +212,33 @@ describe.skipIf(!url)("websites with a database", () => {
     pages[addressOf("Moby")] = ["failed", "yes"];
     await find();
     expect(opened).toHaveLength(2);
+    expect(pauses).toEqual([1]);
+    expect(await loadShown()).toEqual(["Moby"]);
+
+    pages[addressOf("Moby")] = ["failed", "yes"];
+    await check();
+    expect(pauses).toEqual([1, 3]);
+    expect(await loadShown()).toEqual(["Moby"]);
+  });
+
+  test("does not wait when every page loads", async () => {
+    await addConcert("Moby");
+    await find();
+    await check();
+    expect(pauses).toEqual([]);
+  });
+
+  test("searches again when the model fails after a page did not load at first", async () => {
+    await addConcert("Moby");
+    pages[addressOf("Moby")] = ["failed", "yes"];
+    failJudge = true;
+    const { report, ok } = await find();
+    expect(ok).toBe(false);
+    expect(report).toContain("Moby: Error: overloaded");
+    expect(await loadRows()).toEqual({});
+
+    failJudge = false;
+    await find();
     expect(await loadShown()).toEqual(["Moby"]);
   });
 
