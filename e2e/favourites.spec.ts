@@ -1,0 +1,268 @@
+import { expect, type Page } from "@playwright/test";
+
+import { test, waitForReact } from "./page";
+
+const A = "sample-0001";
+const B = "sample-0002";
+const C = "sample-0003";
+
+const card = (page: Page, id: string) =>
+  page.locator("main li").filter({ hasText: id.replace("sample-", "Sample ") });
+const heart = (page: Page, id: string) =>
+  card(page, id).getByRole("button", { name: /^Favourite:/ });
+const favouritesButton = (page: Page) =>
+  page.getByRole("button", { name: /^Favourites/ });
+const cards = (page: Page) => page.locator("main li a");
+
+const stored = (page: Page) =>
+  page.evaluate(() => localStorage.getItem("favourites"));
+
+/** Opens a page as a visitor who already has these favourites. */
+async function openWith(page: Page, ids: string[], url = "/") {
+  await page.evaluate(
+    (text) => localStorage.setItem("favourites", text),
+    JSON.stringify(ids),
+  );
+  await open(page, url);
+}
+
+async function open(page: Page, url: string) {
+  // Otherwise a URL that differs only after "#" does not load the page again.
+  await page.goto("about:blank");
+  await page.goto(url);
+}
+
+test("a heart on a card saves the concert without opening it", async ({
+  page,
+}) => {
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "false");
+  await heart(page, A).click();
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "true");
+  await expect(favouritesButton(page)).toHaveText(/1$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/");
+
+  await page.reload();
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "true");
+  await expect(heart(page, B)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the heart is on the picture and large enough for a finger", async ({
+  page,
+}) => {
+  const picture = await card(page, A).locator("img").boundingBox();
+  const button = await heart(page, A).boundingBox();
+  if (!picture || !button) throw new Error("The card is not rendered");
+  expect(button.y).toBeGreaterThanOrEqual(picture.y);
+  expect(button.x + button.width).toBeLessThanOrEqual(
+    picture.x + picture.width,
+  );
+  expect(button.x).toBeGreaterThan(picture.x + picture.width / 2);
+  // 44 px, with the area around the circle.
+  await heart(page, A).click({ position: { x: -5, y: 37 } });
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the concert window saves and removes the concert", async ({ page }) => {
+  await cards(page).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add to favourites" }).click();
+  expect(await stored(page)).toBe(JSON.stringify([A]));
+
+  const similar = dialog.getByRole("button", { name: /^Favourite:/ }).first();
+  await similar.click();
+  await expect(similar).toHaveAttribute("aria-pressed", "true");
+
+  await dialog.getByRole("button", { name: "Remove from favourites" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "false");
+  await expect(favouritesButton(page)).toHaveText(/1$/);
+});
+
+test("the favourites are a filter, and Back leaves them", async ({ page }) => {
+  await openWith(page, [B, A, "not-on-site"]);
+  await expect(favouritesButton(page)).toHaveText(/2$/);
+  await favouritesButton(page).click();
+  await expect(page).toHaveURL("/?favourites=1");
+  await expect(cards(page)).toHaveCount(2);
+  await expect(page.getByText("Saved only in this browser.")).toBeVisible();
+
+  await page.getByLabel("Search artist or title").fill("0002");
+  await expect(cards(page)).toHaveCount(1);
+  await page.getByLabel("Search artist or title").fill("nothing");
+  await expect(page.getByText("No concerts match")).toBeVisible();
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(cards(page)).toHaveCount(60);
+  await expect(page).toHaveURL("/");
+
+  await favouritesButton(page).click();
+  await expect(cards(page)).toHaveCount(2);
+  await page.goBack();
+  await expect(cards(page)).toHaveCount(60);
+});
+
+test("a concert that is removed stays until the visitor leaves the favourites", async ({
+  page,
+}) => {
+  await openWith(page, [A, B], "/?favourites=1");
+  await expect(cards(page)).toHaveCount(2);
+  await heart(page, A).click();
+  await expect(heart(page, A)).toHaveAttribute("aria-pressed", "false");
+  await expect(favouritesButton(page)).toHaveText(/1$/);
+  await expect(cards(page)).toHaveCount(2);
+
+  await favouritesButton(page).click();
+  await expect(cards(page)).toHaveCount(60);
+  await favouritesButton(page).click();
+  await expect(cards(page)).toHaveCount(1);
+});
+
+test("without favourites, the page says how to add one", async ({ page }) => {
+  await favouritesButton(page).click();
+  await expect(page.getByText("No favourites yet.")).toBeVisible();
+  await expect(page.getByText("No concerts match")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Copy link/ })).toHaveCount(0);
+});
+
+test("the copied link adds the concerts in another browser", async ({
+  page,
+}) => {
+  await openWith(page, [B, A], "/?favourites=1&q=0001");
+  await expect(cards(page)).toHaveCount(1);
+  // The browsers in the tests do not all allow a test to read the clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.title = text;
+        },
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  const link = await page.title();
+  expect(new URL(link).hash).toBe(`#favourites=2:${B},${A}`);
+
+  await openWith(page, [C, A], link);
+  await expect(page.getByText("2 concerts from a link")).toBeVisible();
+  await expect(cards(page)).toHaveCount(2);
+  expect(await stored(page)).toBe(JSON.stringify([C, A]));
+
+  await page.getByRole("button", { name: "Add to my favourites" }).click();
+  await expect(page).toHaveURL("/?favourites=1");
+  await expect(cards(page)).toHaveCount(3);
+  expect(await stored(page)).toBe(JSON.stringify([C, A, B]));
+});
+
+test("the page shows the link if the browser refuses to copy", async ({
+  page,
+}) => {
+  await openWith(page, [A], "/?favourites=1");
+  await expect(cards(page)).toHaveCount(1);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByLabel("Copy this link:")).toHaveValue(
+    new RegExp(`/#favourites=1:${A}$`),
+  );
+});
+
+test("the concerts from a link stay while the visitor filters", async ({
+  page,
+}) => {
+  // The site is already open, so the browser does not load the page again.
+  await page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, `#favourites=3:${A},${B},${C}`);
+  await expect(cards(page)).toHaveCount(3);
+
+  await page.getByLabel("Sort").selectOption("oldest");
+  await expect(cards(page).first()).toContainText("Sample 0003");
+  await expect(cards(page)).toHaveCount(3);
+
+  await cards(page).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(3);
+
+  await page.reload();
+  await waitForReact(page);
+  await expect(cards(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Show all concerts" }).click();
+  await expect(cards(page)).toHaveCount(60);
+  await page.goBack();
+  await expect(cards(page)).toHaveCount(3);
+
+  await favouritesButton(page).click();
+  await expect(page).toHaveURL("/?sort=oldest&favourites=1");
+  await expect(page.getByText("No favourites yet.")).toBeVisible();
+});
+
+test("a link that was cut says so", async ({ page }) => {
+  await open(page, `/#favourites=4:${A},${B},not-on-site,samp`);
+  await expect(
+    page.getByText("This link is incomplete. It has 3 of 4 concerts."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("2 of 3 concerts are on this site now."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add to my favourites" }).click();
+  await expect(page).toHaveURL("/?favourites=1");
+  expect(await stored(page)).toBe(JSON.stringify([A, B, "not-on-site"]));
+
+  await open(page, `/#favourites=1:${A}`);
+  await expect(
+    page.getByText("All of these are already in your favourites."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add to my favourites" }),
+  ).toHaveCount(0);
+});
+
+test("a link with 1,860 concerts works", async ({ page }) => {
+  const ids = Array.from({ length: 1860 }, (_, index) =>
+    index < 120
+      ? `sample-${String(index + 1).padStart(4, "0")}`
+      : `long-${String(index).padStart(6, "0")}`,
+  );
+  await open(page, `/#favourites=1860:${ids.join(",")}`);
+  await expect(page.getByText("1,860 concerts from a link")).toBeVisible();
+  await page.getByRole("button", { name: "Add to my favourites" }).click();
+  await expect(favouritesButton(page)).toHaveText(/120$/);
+  expect(await stored(page)).toBe(JSON.stringify(ids));
+});
+
+test("two tabs keep the same list", async ({ page, context }) => {
+  const other = await context.newPage();
+  await other.goto("/");
+  await waitForReact(other);
+  await heart(page, A).click();
+  await expect(heart(other, A)).toHaveAttribute("aria-pressed", "true");
+  await heart(other, B).click();
+  await expect(favouritesButton(page)).toHaveText(/2$/);
+  expect(await stored(page)).toBe(JSON.stringify([A, B]));
+});
+
+test("without storage, the hearts are hidden and a link still works", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+  });
+  await open(page, `/#favourites=2:${A},${B}`);
+  await expect(cards(page)).toHaveCount(2);
+  await expect(heart(page, A)).toHaveCount(0);
+  await expect(favouritesButton(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Add to my favourites" }),
+  ).toHaveCount(0);
+});
