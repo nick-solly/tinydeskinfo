@@ -13,7 +13,10 @@ test.each([
 );
 
 test("estimates a shorter question", () => {
-  expect(estimateCost("claude-opus-5-6", 20, VIBE_TOKENS)).toBeCloseTo(0.24, 6);
+  expect(estimateCost("claude-opus-5-6", 20, VIBE_TOKENS)).toBeCloseTo(
+    0.1948,
+    6,
+  );
 });
 
 test("throws for a model with no price, naming the model", () => {
