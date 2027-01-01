@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { ConcertCard } from "~/app/_components/ConcertCard";
+import { FavouriteButton } from "~/app/_components/FavouriteButton";
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
 import { type Concert } from "~/lib/browse";
@@ -59,17 +60,20 @@ export function ConcertDialog({
           className="aspect-video w-full bg-black lg:col-start-1"
         />
         <div className="grid gap-4 p-4 sm:px-6 lg:col-start-1">
-          <p className="text-sm text-muted-foreground">
-            {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
-            {formatDuration(concert.duration)} ·{" "}
-            <a
-              href={`https://www.youtube.com/watch?v=${concert.id}`}
-              target="_blank"
-              className="underline"
-            >
-              Watch on YouTube
-            </a>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-sm text-muted-foreground">
+              {formatDate(concert.date)} · {formatViews(concert.viewCount)} ·{" "}
+              {formatDuration(concert.duration)} ·{" "}
+              <a
+                href={`https://www.youtube.com/watch?v=${concert.id}`}
+                target="_blank"
+                className="underline"
+              >
+                Watch on YouTube
+              </a>
+            </p>
+            <FavouriteButton id={concert.id} />
+          </div>
           {tags.length > 0 && (
             // On a phone, one line that scrolls sideways, up to the edges of the screen. The vertical
             // padding leaves space for the focus ring, which overflow would cut.
