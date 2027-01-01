@@ -20,6 +20,9 @@ if (!isLocalDatabase(url)) {
 const genres = TAGS.filter(({ facet }) => facet === "genre");
 const instruments = TAGS.filter(({ facet }) => facet === "instrument");
 
+/** Only the first sample has a website. Cards show the artist, and the tests find them by this text. */
+const WEBSITE = { artist: "Sample 0001", url: "https://example.com/" };
+
 /** Every tag is used, so that the filter panel is as long as on the real site. */
 function tagsFor(index: number) {
   const ids = [
@@ -41,20 +44,26 @@ const samples = Array.from({ length: COUNT }, (_, index) => {
     description: "A line of the description.\n".repeat(60),
     publishedAt: new Date(FIRST_DATE - index * 20 * DAY),
     tags: tagsFor(index),
+    artist: index === 0 ? WEBSITE.artist : null,
   };
 });
 
 const sql = postgres(url);
 try {
   await sql.begin(async (tx) => {
-    for (const { id, title, description, publishedAt, tags } of samples) {
+    await tx`
+      INSERT INTO tinydeskinfo_artist_site (artist_name, url, is_shown, source, searched_at)
+      VALUES (${WEBSITE.artist}, ${WEBSITE.url}, true, 'manual', now())
+    `;
+    for (const sample of samples) {
+      const { id, title, description, publishedAt, tags, artist } = sample;
       await tx`
         INSERT INTO tinydeskinfo_video (id, title, description, published_at, view_count, duration)
         VALUES (${id}, ${title}, ${description}, ${publishedAt}, 123456, 1234)
       `;
       await tx`
-        INSERT INTO tinydeskinfo_concert (video_id, type, type_source, input_hash, tagged_at)
-        VALUES (${id}, 'desk', 'rule', 'sample', now())
+        INSERT INTO tinydeskinfo_concert (video_id, type, type_source, artist_name, input_hash, tagged_at)
+        VALUES (${id}, 'desk', 'rule', ${artist}, 'sample', now())
       `;
       for (const tag of tags) {
         await tx`

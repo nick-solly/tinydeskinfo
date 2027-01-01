@@ -76,6 +76,44 @@ test("the description opens without moving the player", async ({ page }) => {
   );
 });
 
+test("the concert window has matching buttons for YouTube, the website and favourites", async ({
+  page,
+}) => {
+  const cards = page.locator("main li a");
+  const dialog = page.getByRole("dialog");
+  const youtube = dialog.getByRole("link", { name: "Watch on YouTube" });
+  const website = dialog.getByRole("link", { name: "Visit website" });
+  const favourite = dialog.getByRole("button", { name: "Add to favourites" });
+
+  // Only the first sample of e2e/seed.ts has a website.
+  await cards.nth(0).dispatchEvent("click");
+  await expect(website).toHaveAttribute("href", "https://example.com/");
+  await expect(website).toHaveAttribute("target", "_blank");
+  await expect(youtube).toHaveAttribute("target", "_blank");
+
+  const area = await boxOf(dialog);
+  const boxes = [
+    await boxOf(youtube),
+    await boxOf(website),
+    await boxOf(favourite),
+  ];
+  for (const box of boxes) {
+    expect(box.height).toBeCloseTo(boxes[0]!.height, 0);
+    expect(box.x).toBeGreaterThanOrEqual(area.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
+    // A phone is too narrow for the three buttons in one line.
+    if ((page.viewportSize()?.width ?? 0) >= FLOATING) {
+      expect(box.y).toBeCloseTo(boxes[0]!.y, 0);
+    }
+  }
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await cards.nth(1).dispatchEvent("click");
+  await expect(youtube).toBeVisible();
+  await expect(website).toHaveCount(0);
+});
+
 test("closing the concert window returns to the same place", async ({
   page,
 }) => {
