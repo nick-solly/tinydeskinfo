@@ -16,3 +16,8 @@ The words that the code, the tests and the documents use.
   backing vocals or a choir do not say whether there is a lead singer.
 - **Source of a tag:** where it comes from: the text, an image, the knowledge of the model, or a person
   (`manual`). One tag can have several sources. If a person rejects a tag, it is not shown.
+- **Favourite:** a concert that a visitor marked with the heart. The list of ids is only in the
+  `localStorage` of their browser.
+- **List from a link:** the concerts in a link that a visitor copied from their favourites. The ids are in
+  the part of the URL after `#`, which browsers do not send to the server. They are not favourites until
+  the visitor adds them.
