@@ -19,7 +19,8 @@ export default function About() {
           fetchPriority="high"
           className="h-auto w-full rounded-md"
         />
-        <figcaption className="mt-2 text-sm">
+        {/* In one column, the caption looks like the first line of the text below it. */}
+        <figcaption className="mt-2 hidden text-sm lg:block">
           My own Tiny Desk set. NPR has not called yet.
         </figcaption>
       </figure>
