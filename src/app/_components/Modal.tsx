@@ -60,7 +60,8 @@ export function Modal({ title, onClose, className, children }: ModalProps) {
             <X className="size-5" />
           </button>
         </form>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {/* The space for the scrollbar is always there, so that a video does not shrink when it appears. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:[scrollbar-gutter:stable]">
           {children}
         </div>
       </div>
