@@ -29,3 +29,15 @@ export function estimateCost(model: string, videos: number) {
     (INPUT_TOKENS * price.input + OUTPUT_TOKENS * price.output) / 1_000_000;
   return videos * perVideo * (videos > MAX_DIRECT_REQUESTS ? 0.5 : 1);
 }
+
+/**
+ * Finds the websites of artists and checks the pages. In a trial with 40 artists on 2026-12-31, Opus was
+ * not better and cost five times as much.
+ */
+export const SITE_MODEL = "claude-haiku-5-5";
+
+/** USD for one artist, measured in the same trial. Most of it is the fee for the searches. */
+export const SITE_SEARCH_COST = 0.018;
+
+/** USD for one page. */
+export const CHECK_COST = 0.0002;
