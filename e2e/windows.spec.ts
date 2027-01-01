@@ -119,6 +119,8 @@ test("the concert window has matching buttons for YouTube, the website and favou
 
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
+  // The window disappears before the browser goes back. That would close the next window.
+  await expect(page).not.toHaveURL(/concert=/);
   await cards.nth(1).dispatchEvent("click");
   await expect(youtube).toBeVisible();
   await expect(website).toHaveCount(0);
