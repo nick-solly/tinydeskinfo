@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 
 import { parseCommand } from "./args.ts";
-import { estimateCost, TAGGING_MODEL, TRIAL_MODELS } from "./config.ts";
+import {
+  estimateCost,
+  TAGGING_MODEL,
+  TRIAL_MODELS,
+  VIBE_MODEL,
+  VIBE_TOKENS,
+} from "./config.ts";
 import { readJson, writeText } from "./files.ts";
 import { fetchImages } from "./images.ts";
 import { importReview, planImport } from "./importReview.ts";
@@ -24,7 +30,9 @@ import {
   saveCorrection,
   type Database,
 } from "./store.ts";
-import { loadTrial, runTrial } from "./trial.ts";
+import { loadTrial, runTrial, TAG_TRIAL } from "./trial.ts";
+import { findVibes } from "./vibes/run.ts";
+import { VIBE_TRIAL } from "./vibes/trial.ts";
 
 const HELP = `pnpm tagger <command>
 
@@ -37,13 +45,21 @@ const HELP = `pnpm tagger <command>
   trial                  Tag 50 concerts with each trial model (saves local files only).
                          It costs money at once (less than USD 2) and has no dry run
       --again            Repeat a finished trial
+      --vibes            Ask for the vibes of the same concerts
   review                 Open a local page to check the trial
+      --vibes            Check the trial of the vibes
   import-review <file>   Show the scores, and save the review as corrections
+      --vibes            The file is a review of the vibes
   correct <video-id>     Correct one video
       --type, --artist, --size, --performed-on, --add <tag>, --reject <tag>
       If the id starts with "-", put it last, after "--"
   delete-image-tags      Delete every tag that came from an image
   delete-knowledge-tags  Delete every genre that the model knew without support in the text
+  find-vibes             Find the vibes of new and changed concerts
+      --all              Ask for every concert again. If you stop it before "All batches
+                         are sent", run find-vibes --all again. After that line, continue
+                         without --all, or it pays for the saved concerts again
+      --scheduled        Stop if there is too much work
   find-sites             Search the website of each artist that was not searched yet
       --scheduled        Stop if there is too much work
   check-sites            Open every link again, and hide the ones that no longer belong to the
@@ -56,6 +72,16 @@ Commands that change the database do a dry run. Add --write to save, and
 
 const RETRY_DELAY_MS = 90_000;
 const BATCHES_FILE = "run-batches.json";
+const VIBE_BATCHES_FILE = "vibe-batches.json";
+
+/** For a dry run, which does not collect the batches. */
+function noteWaitingBatches(stateFile: string) {
+  if (readJson<string[]>(stateFile)?.length) {
+    console.log(
+      "Batches from an interrupted run are waiting. The next run with --write collects them first, so it can cost less.",
+    );
+  }
+}
 
 /** What the two jobs for websites need. */
 function siteDependencies(db: Database) {
@@ -158,7 +184,8 @@ async function main() {
   // Fail before any work or cost, not after.
   if (
     args.command === "trial" ||
-    (write && ["run", "find-sites", "check-sites"].includes(args.command))
+    (write &&
+      ["run", "find-vibes", "find-sites", "check-sites"].includes(args.command))
   ) {
     requireEnv("ANTHROPIC_API_KEY");
   }
@@ -190,11 +217,7 @@ async function main() {
         );
         console.log(report);
         if (!write) {
-          if (readJson<string[]>(BATCHES_FILE)?.length) {
-            console.log(
-              "Batches from an interrupted run are waiting. The next run with --write collects them first, so it can cost less.",
-            );
-          }
+          noteWaitingBatches(BATCHES_FILE);
           return;
         }
         console.log(`\nReport: ${writeText("report.txt", report)}`);
@@ -204,21 +227,33 @@ async function main() {
       case "trial": {
         for (const model of TRIAL_MODELS) {
           console.log(
-            `${model}: about USD ${estimateCost(model, 50).toFixed(2)}`,
+            `${model}: about USD ${estimateCost(model, 50, args.vibes ? VIBE_TOKENS : undefined).toFixed(2)}`,
           );
         }
-        await runTrial(new Anthropic(), await loadCandidates(db), args.again);
+        await runTrial(
+          new Anthropic(),
+          await loadCandidates(db),
+          args.again,
+          args.vibes ? VIBE_TRIAL : TAG_TRIAL,
+        );
         return;
       }
       case "review": {
-        const { sample, answers } = loadTrial(await loadCandidates(db));
-        serveReview(sample, answers);
+        const trial = args.vibes ? VIBE_TRIAL : TAG_TRIAL;
+        const { sample, answers } = loadTrial(await loadCandidates(db), trial);
+        serveReview(sample, answers, trial);
         return;
       }
       case "import-review": {
         const review = JSON.parse(readFileSync(args.file, "utf8")) as Review;
-        const { sample, answers } = loadTrial(await loadCandidates(db));
-        console.log(formatScores(answers, review).join("\n"));
+        const candidates = await loadCandidates(db);
+        const trial = args.vibes ? VIBE_TRIAL : TAG_TRIAL;
+        const { sample, answers: all } = loadTrial(candidates, trial);
+        console.log(formatScores(all, review, trial.facets).join("\n"));
+        // A concert that is not saved yet needs a full answer, and the trial of the vibes has none.
+        const answers = args.vibes
+          ? {}
+          : loadTrial(candidates, TAG_TRIAL).answers;
         if (!write) {
           reportImport(planImport(sample, answers, review), "Would save");
           console.log("Dry run. Add --write to save the corrections.");
@@ -250,13 +285,38 @@ async function main() {
         const source =
           args.command === "delete-image-tags" ? "image" : "knowledge";
         console.log(
-          `${await countTags(db, source)} tags have source ${source}`,
+          `${await countTags(db, source)} genres and instruments have source ${source}`,
         );
         if (!write) {
           console.log("Dry run. Add --write to delete them.");
           return;
         }
         await deleteTags(db, source);
+        break;
+      }
+      case "find-vibes": {
+        const client = () => new Anthropic();
+        const { report, ok } = await findVibes(
+          {
+            db,
+            collectPending: () => collectBatches(client(), VIBE_BATCHES_FILE),
+            ask: (count, requests) =>
+              askModel(client(), VIBE_BATCHES_FILE, count, requests),
+          },
+          {
+            model: VIBE_MODEL,
+            write,
+            all: args.all,
+            scheduled: args.scheduled,
+          },
+        );
+        console.log(report);
+        if (!write) {
+          noteWaitingBatches(VIBE_BATCHES_FILE);
+          return;
+        }
+        console.log(`\nReport: ${writeText("find-vibes.txt", report)}`);
+        if (!ok) process.exitCode = 1;
         break;
       }
       case "find-sites":

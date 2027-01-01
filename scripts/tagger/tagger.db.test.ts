@@ -20,6 +20,7 @@ import { isLocalDatabase } from "./safety.ts";
 import type { Review } from "./score.ts";
 import {
   connect,
+  countTags,
   deleteTags,
   loadCandidates,
   requireConcert,
@@ -211,6 +212,29 @@ describe.skipIf(!url)("tagger with a database", () => {
       "cello/text/accepted",
       "drums/image/accepted",
       "jazz/manual/accepted",
+    ]);
+  });
+
+  test("a later run and delete-knowledge-tags keep the vibes", async () => {
+    await addVideo("video-00001", "Olivia Dean: Tiny Desk Concert");
+    await run({});
+    await connection.db.insert(concertTags).values([
+      { videoId: "video-00001", tag: "calm", source: "knowledge" },
+      { videoId: "video-00001", tag: "tender", source: "text" },
+    ]);
+    await run(
+      {
+        "video-00001": {
+          tags: [{ tag: "rock", source: "knowledge", evidence: "a rock band" }],
+        },
+      },
+      { all: true },
+    );
+    expect(await countTags(connection.db, "knowledge")).toBe(1);
+    await deleteTags(connection.db, "knowledge");
+    expect(await loadTags("video-00001")).toEqual([
+      "calm/knowledge/accepted",
+      "tender/text/accepted",
     ]);
   });
 

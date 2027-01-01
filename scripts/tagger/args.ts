@@ -17,6 +17,7 @@ const OPTIONS = {
   all: { type: "boolean" },
   scheduled: { type: "boolean" },
   again: { type: "boolean" },
+  vibes: { type: "boolean" },
   type: { type: "string" },
   artist: { type: "string" },
   size: { type: "string" },
@@ -38,14 +39,15 @@ type Rules = {
 };
 
 const ALL_VIDEOS = ". It always works on all videos.";
+const ALL_CONCERTS = ". It always works on all concerts.";
 const ALL_ARTISTS = ". It always works on all artists.";
 const SAVE: Option[] = ["write", "production"];
 
 const COMMANDS = {
   run: { options: [...SAVE, "all", "scheduled"], note: ALL_VIDEOS },
-  trial: { options: ["again"] },
-  review: { options: [] },
-  "import-review": { options: SAVE, argument: "the review file" },
+  trial: { options: ["again", "vibes"] },
+  review: { options: ["vibes"] },
+  "import-review": { options: [...SAVE, "vibes"], argument: "the review file" },
   correct: {
     options: [
       ...SAVE,
@@ -60,6 +62,10 @@ const COMMANDS = {
   },
   "delete-image-tags": { options: SAVE, note: ALL_VIDEOS },
   "delete-knowledge-tags": { options: SAVE, note: ALL_VIDEOS },
+  "find-vibes": {
+    options: [...SAVE, "all", "scheduled"],
+    note: ALL_CONCERTS,
+  },
   "find-sites": { options: [...SAVE, "scheduled"], note: ALL_ARTISTS },
   "check-sites": { options: SAVE, note: ALL_ARTISTS },
   "set-site": {
@@ -184,18 +190,19 @@ export function parseCommand(argv: string[]) {
     throw new Error(`${command} needs ${rules.argument}`);
   }
 
-  const { write = false, production = false } = values;
+  const { write = false, production = false, vibes = false } = values;
   switch (command) {
-    case "run": {
+    case "run":
+    case "find-vibes": {
       const { all = false, scheduled = false } = values;
       return { command, write, production, all, scheduled };
     }
     case "trial":
-      return { command, again: values.again ?? false };
+      return { command, again: values.again ?? false, vibes };
     case "review":
-      return { command };
+      return { command, vibes };
     case "import-review":
-      return { command, file: argument!, write, production };
+      return { command, file: argument!, vibes, write, production };
     case "correct":
       return {
         command,

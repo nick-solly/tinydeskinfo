@@ -170,7 +170,7 @@ describe("URL", () => {
 
   test("keeps the whole view", () => {
     const view: View = {
-      tags: ["jazz", "latin", "cello"],
+      tags: ["jazz", "latin", "calm", "cello"],
       from: 2015,
       to: 2017,
       size: "duo",
@@ -182,7 +182,7 @@ describe("URL", () => {
     };
     const url = viewUrl(view);
     expect(url).toBe(
-      "/?genre=jazz,latin&instrument=cello&from=2015&to=2017&size=duo&q=R%26B%2C%20se%C3%B1or%20&sort=views&favourites=1&concert=-WJYjDu_33Y",
+      "/?genre=jazz,latin&vibe=calm&instrument=cello&from=2015&to=2017&size=duo&q=R%26B%2C%20se%C3%B1or%20&sort=views&favourites=1&concert=-WJYjDu_33Y",
     );
     expect(parse(url.slice(1))).toEqual(view);
   });
@@ -215,7 +215,7 @@ describe("URL", () => {
   test("ignores unknown values", () => {
     expect(
       parse(
-        "genre=polka,cello&instrument=jazz&from=1999&to=x&size=unknown&sort=best",
+        "genre=polka,cello&vibe=jazz,sleepy&instrument=calm&from=1999&to=x&size=unknown&sort=best",
       ),
     ).toEqual(EMPTY_VIEW);
     expect(parse("genre=polka,jazz,jazz").tags).toEqual(["jazz"]);

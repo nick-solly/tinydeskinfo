@@ -108,6 +108,26 @@ test("returns nothing if no tag says anything", () => {
   expect(similar(concert("open"), concert("other"))).toEqual([]);
 });
 
+test("vibes do not count yet", () => {
+  // Only the vibe is shared.
+  expect(
+    similar(
+      concert("open", { tags: ["jazz", "calm"] }),
+      concert("calm", { tags: ["rock", "calm"] }),
+      concert("other", { tags: ["folk"] }),
+    ),
+  ).toEqual([]);
+  // The same genre, so the id decides and not the vibe.
+  expect(
+    similar(
+      concert("open", { tags: ["jazz", "calm"] }),
+      concert("z-calm", { tags: ["jazz", "calm"] }),
+      concert("a-energetic", { tags: ["jazz", "energetic"] }),
+      concert("other", { tags: ["rock"] }),
+    ),
+  ).toEqual(["a-energetic", "z-calm"]);
+});
+
 /** The ids of the suggestions, each with the id of the favourite that it is like. */
 function suggested(favourites: string[], concerts: Concert[]) {
   return suggestConcerts(concerts, favourites).map(

@@ -93,14 +93,13 @@ export function ConcertDialog({
             // On a phone, one line that scrolls sideways, up to the edges of the screen. The vertical
             // padding leaves space for the focus ring, which overflow would cut.
             <div className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 sm:m-0 sm:grid sm:gap-4 sm:overflow-visible sm:p-0">
-              <TagList
-                tags={tags.filter(({ facet }) => facet === "genre")}
-                onTag={onTag}
-              />
-              <TagList
-                tags={tags.filter(({ facet }) => facet === "instrument")}
-                onTag={onTag}
-              />
+              {(["vibe", "genre", "instrument"] as const).map((facet) => (
+                <TagList
+                  key={facet}
+                  tags={tags.filter((tag) => tag.facet === facet)}
+                  onTag={onTag}
+                />
+              ))}
             </div>
           )}
           {!concert.instrumentsComplete && (

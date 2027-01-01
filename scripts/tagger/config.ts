@@ -6,6 +6,9 @@ export const TAGGING_MODEL = "claude-opus-5-6";
 
 export const TRIAL_MODELS = ["claude-haiku-5-5", "claude-opus-5-6"];
 
+/** In the trial, 97% of its vibes were right, and 99% with Opus, which costs about 35 times more. */
+export const VIBE_MODEL = "claude-haiku-5-5";
+
 /** The stills are not documented in the YouTube API. Set to false to stop using them. */
 export const USE_STILLS = true;
 
@@ -19,14 +22,21 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-opus-5-6": { input: 4, output: 20 },
 };
 
-const INPUT_TOKENS = 7900;
-const OUTPUT_TOKENS = 1000;
+/** For one video with its images. */
+const TAG_TOKENS = { input: 7900, output: 1000 };
 
-export function estimateCost(model: string, videos: number) {
+/** For the vibes of one concert. The average of Haiku in the trial. */
+export const VIBE_TOKENS = { input: 1730, output: 141 };
+
+export function estimateCost(
+  model: string,
+  videos: number,
+  tokens = TAG_TOKENS,
+) {
   const price = PRICES[model];
   if (!price) throw new Error(`No price for ${model} in config.ts`);
   const perVideo =
-    (INPUT_TOKENS * price.input + OUTPUT_TOKENS * price.output) / 1_000_000;
+    (tokens.input * price.input + tokens.output * price.output) / 1_000_000;
   return videos * perVideo * (videos > MAX_DIRECT_REQUESTS ? 0.5 : 1);
 }
 

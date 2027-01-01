@@ -180,6 +180,48 @@ test("writes the number of answers, then one line for each facet", () => {
   ]);
 });
 
+test("scores each vibe, and counts the concerts without one", () => {
+  const vibes: Review = {
+    a: { verdicts: { calm: "right", tender: "wrong" }, missing: [] },
+    b: { verdicts: { calm: "wrong" }, missing: ["dreamy"] },
+  };
+  const answers = {
+    a: answer([
+      ["calm", "text"],
+      ["tender", "knowledge"],
+    ]),
+    b: answer([["calm", "knowledge"]]),
+    // Nothing to click on the page, so this concert is not in the review.
+    c: answer([]),
+  };
+  expect(formatScores({ m: answers }, vibes, ["vibe"])).toEqual([
+    "m: answers for 2 of 2 reviewed concerts",
+    "m vibe: 33.3% right (1 of 3), 1 missing, 0 right and 2 wrong from knowledge",
+    "m: 1 of 3 answers have no vibe",
+    "m calm: 1 right, 1 wrong, 0 missing",
+    "m tender: 0 right, 1 wrong, 0 missing",
+    "m dreamy: 0 right, 0 wrong, 1 missing",
+  ]);
+});
+
+test("counts the vibes without a verdict, also of concerts that are not in the review", () => {
+  const vibes: Review = {
+    a: { verdicts: { calm: "right" }, missing: ["dreamy"] },
+  };
+  const answers = {
+    a: answer([
+      ["calm", "text"],
+      // Added by hand before the model gave it, so it counts as right.
+      ["dreamy", "text"],
+      ["tender", "text"],
+    ]),
+    b: answer([["calm", "text"]]),
+  };
+  expect(formatScores({ m: answers }, vibes, ["vibe"])).toContain(
+    "m: 2 vibes have no verdict yet",
+  );
+});
+
 test("the review page mixes the tags of both models without model names", () => {
   const [candidate] = candidates(1, "Artist: Tiny Desk Concert", 2025);
   const { id } = candidate!.video;

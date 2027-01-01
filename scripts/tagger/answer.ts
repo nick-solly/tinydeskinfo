@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 
-import { addsNothing, findTag, TAGS } from "../../src/lib/vocabulary.ts";
+import { addsNothing, findTag, tagIds } from "../../src/lib/vocabulary.ts";
 import {
   CONCERT_TYPES,
   GROUP_SIZES,
@@ -20,7 +20,8 @@ export const AnswerSchema = z.object({
   instruments_complete: z.boolean(),
   tags: z.array(
     z.object({
-      tag: z.enum(TAGS.map((tag) => tag.id)),
+      // The job for vibes asks for them separately.
+      tag: z.enum([...tagIds("genre"), ...tagIds("instrument")]),
       source: z.enum(["text", "image", "knowledge"]),
       evidence: z.string(),
     }),

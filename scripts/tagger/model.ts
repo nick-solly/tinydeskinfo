@@ -90,7 +90,7 @@ async function submit(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to the list in .tagger/${stateFile}, for example ["msgbatch_123"]. Then run the same command again with the same options. After \`run --all\`, that means --all again: without it, videos that were not sent keep their old tags. Batches sent before this one: ${sent.batches}, with ${sent.videos} of ${count} videos.`,
+      `Sending a batch failed: ${message}. It may still have been accepted. Before you run this again, look for it in the Claude Console. If it is there, add its id to the list in .tagger/${stateFile}, for example ["msgbatch_123"]. Then run the same command again with the same options. After \`--all\`, that means --all again: without it, videos that were not sent keep their old tags. But if "All batches are sent" was already shown, leave out --all, or you pay for the saved videos again. Batches sent before this one: ${sent.batches}, with ${sent.videos} of ${count} videos.`,
       { cause: error },
     );
   }
@@ -117,7 +117,7 @@ export async function* collectBatches(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(
-        `The results of batch ${id} cannot be read: ${message}. Anthropic deletes results after some time. If these are deleted, remove "${id}" from .tagger/${stateFile}, and the run can continue. It then sends the videos of this batch again if they are new or changed. If the batch came from \`run --all\` or \`trial --again\`, use that option again.`,
+        `The results of batch ${id} cannot be read: ${message}. Anthropic deletes results after some time. If these are deleted, remove "${id}" from .tagger/${stateFile}, and the run can continue. It then sends the videos of this batch again if they are new or changed. If the batch came from \`--all\` or \`--again\`, use that option again.`,
         { cause: error },
       );
     }

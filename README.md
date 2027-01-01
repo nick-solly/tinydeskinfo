@@ -15,7 +15,7 @@ This is an unofficial fan project, not connected to NPR. The data about the vide
 - A Supabase Edge Function, `supabase/functions/refresh`, gets the videos from the YouTube API every
   hour.
 - The tagger, `scripts/tagger`, uses Claude to decide which videos are concerts, and to tag them with
-  genres and instruments.
+  genres, vibes and instruments.
 
 [CONTEXT.md](CONTEXT.md) explains the words that the code uses, such as "broad tag".
 

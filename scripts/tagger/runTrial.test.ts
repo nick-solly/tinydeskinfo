@@ -4,7 +4,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { TRIAL_MODELS } from "./config.ts";
 import { askModel, collectBatches } from "./model.ts";
 import type { Candidate } from "./store.ts";
-import { loadTrial, runTrial } from "./trial.ts";
+import { loadTrial, runTrial, TAG_TRIAL } from "./trial.ts";
+import { VIBE_TRIAL } from "./vibes/trial.ts";
 
 // In memory, so that a test never touches a real trial in `.tagger/`.
 const files = vi.hoisted(() => new Map<string, string>());
@@ -91,6 +92,66 @@ test("--again asks every model again", async () => {
   expect(askModel).toHaveBeenCalledTimes(TRIAL_MODELS.length);
 });
 
+const visible = {
+  ...candidates[0]!,
+  concert: { type: "desk", artistName: "Artist" } as Candidate["concert"],
+};
+
+test("the trial of the vibes has its own files and asks for visible concerts", async () => {
+  saveAnswers();
+  const sent: string[] = [];
+  vi.mocked(askModel).mockImplementation(
+    async function* (_client, _file, _count, requests) {
+      for await (const { key, params } of requests) {
+        sent.push(JSON.stringify(params));
+        const vibes = [{ tag: "calm", source: "text", evidence: "hushed" }];
+        yield {
+          key,
+          message: {
+            stop_reason: "end_turn",
+            content: [{ type: "text", text: JSON.stringify({ vibes }) }],
+            usage: { input_tokens: 1400, output_tokens: 200 },
+          } as unknown as Anthropic.Message,
+        };
+      }
+    },
+  );
+  await runTrial(client, [visible], false, VIBE_TRIAL);
+  expect(sent).toHaveLength(TRIAL_MODELS.length);
+  expect(sent[0]).toContain("Artist: Artist");
+  for (const model of TRIAL_MODELS) {
+    expect(askModel).toHaveBeenCalledWith(
+      client,
+      `vibe-trial-batches-${model}.json`,
+      1,
+      expect.anything(),
+    );
+    expect(files.get(`vibe-trial-answers-${model}.json`)).toContain("calm");
+    expect(files.get(`trial-answers-${model}.json`)).toBe('{"old":{}}');
+    expect(console.log).toHaveBeenCalledWith(
+      `${model}: on average 1400 input and 200 output tokens`,
+    );
+  }
+  expect(
+    loadTrial([visible], VIBE_TRIAL).answers[TRIAL_MODELS[0]!]?.[ID]?.tags,
+  ).toHaveLength(1);
+});
+
+test("a waiting batch of the vibe trial is collected, and not sent again", async () => {
+  saveAnswers();
+  for (const model of TRIAL_MODELS) {
+    files.set(`vibe-trial-answers-${model}.json`, JSON.stringify({ old: {} }));
+  }
+  const [model] = TRIAL_MODELS;
+  files.set(`vibe-trial-batches-${model}.json`, JSON.stringify(["batch-1"]));
+  await runTrial(client, [visible], false, VIBE_TRIAL);
+  expect(collectBatches).toHaveBeenCalledExactlyOnceWith(
+    client,
+    `vibe-trial-batches-${model}.json`,
+  );
+  expect(askModel).not.toHaveBeenCalled();
+});
+
 test("old answers are kept when every request failed", async () => {
   saveAnswers();
   vi.mocked(askModel).mockImplementation(async function* () {
@@ -114,7 +175,7 @@ test("scores need answers from every trial model", () => {
   saveAnswers();
   const model = TRIAL_MODELS[1];
   files.delete(`trial-answers-${model}.json`);
-  expect(() => loadTrial(candidates)).toThrow(
+  expect(() => loadTrial(candidates, TAG_TRIAL)).toThrow(
     `${model} has no answers. Run \`pnpm tagger trial\` first`,
   );
 });
