@@ -72,8 +72,12 @@ export function BrowseView({
 
   const change = (update: (view: View) => View) => {
     // The new result starts at the first cards again. Before pushState, so that Back also returns to
-    // the top. Not if the top is visible, because the panel would move under the mouse.
-    if (top.current && top.current.getBoundingClientRect().top < 0) {
+    // the top. Not if the top is visible, because the page would move under the mouse. On a large
+    // screen, the sticky header can cover the top. On a small screen, the padding is "auto".
+    const covered =
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
+      0;
+    if (top.current && top.current.getBoundingClientRect().top < covered) {
       top.current.scrollIntoView({ behavior: "instant" });
     }
     window.history.pushState(null, "", viewUrl(update(now())));
@@ -134,8 +138,8 @@ export function BrowseView({
 
   return (
     <div ref={top} className="flex scroll-mt-4 gap-8 lg:scroll-mt-0">
-      {/* 6rem is the header, so that the end of the panel is also visible at the top of the page. */}
-      <aside className="hidden w-60 shrink-0 lg:sticky lg:top-0 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:self-start">
+      {/* 4rem is the sticky header, so the panel fills the height below it at every scroll position. */}
+      <aside className="hidden w-60 shrink-0 lg:sticky lg:top-16 lg:flex lg:max-h-[calc(100dvh-4rem)] lg:flex-col lg:self-start">
         <div className="min-h-0 overflow-y-auto overscroll-contain py-4">
           {filters}
         </div>
