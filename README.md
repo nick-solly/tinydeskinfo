@@ -118,11 +118,14 @@ drizzle-kit migrate
 
 ### Supabase Edge Functions
 
-To deploy:
+A merge does not deploy the functions. After a change to `refresh`, deploy it by hand:
 
 ```bash
-supabase functions deploy test
+supabase functions deploy refresh
 ```
+
+To check that it works, wait for the next full hour. Then `max(updated_at)` in `tinydeskinfo_video` is
+a few minutes old at most.
 
 To invoke locally:
 
