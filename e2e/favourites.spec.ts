@@ -194,6 +194,8 @@ test("the concerts from a link stay while the visitor filters", async ({
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
+  // The window disappears before the browser goes back. A reload before that would open it again.
+  await expect(page).not.toHaveURL(/concert=/);
   await expect(cards(page)).toHaveCount(3);
 
   await page.reload();
