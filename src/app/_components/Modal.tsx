@@ -42,11 +42,12 @@ export function Modal({ title, onClose, className, children }: ModalProps) {
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
       className={cn(
-        "m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black/60",
+        "m-0 h-dvh max-h-dvh w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black/60",
         className,
       )}
     >
-      <div className="flex h-full max-h-[inherit] flex-col">
+      {/* Not h-full: in Safari, that has no height when the height of the dialog comes from its content. */}
+      <div className="flex max-h-[inherit] min-h-full flex-col">
         {/* Above the content, because YouTube does not allow anything in front of its player. */}
         <form
           method="dialog"
