@@ -326,6 +326,26 @@ test("suggestions are above the favourites, and a filter hides them", async ({
   await expect(suggestions(page)).toHaveCount(0);
 });
 
+test("suggestions appear with the first favourite", async ({
+  page,
+  context,
+}) => {
+  await open(page, "/?favourites=1");
+  await expect(page.getByText("No favourites yet.")).toBeVisible();
+  await expect(suggestions(page)).toHaveCount(0);
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await waitForReact(other);
+  await heart(other, A).click();
+  await expect(suggested(page)).toHaveCount(6);
+  const before = await suggested(page).allTextContents();
+
+  await heart(other, B).click();
+  await expect(favouritesButton(page)).toHaveText(/2$/);
+  expect(await suggested(page).allTextContents()).toEqual(before);
+});
+
 test("the suggestions stay until the visitor opens the favourites again", async ({
   page,
 }) => {
@@ -373,10 +393,23 @@ test("the suggestions are one line, and the page does not scroll sideways", asyn
 }) => {
   await openWith(page, [A, B], "/?favourites=1");
   await expect(suggested(page)).toHaveCount(6);
-  const first = await boxOf(suggested(page).first());
   const last = suggested(page).last();
-  expect((await boxOf(last)).y).toBeCloseTo(first.y, 0);
-  expect(first.width).toBeLessThan((await boxOf(cards(page).first())).width);
+  // In one step, so that a font that loads late cannot move the cards between two reads.
+  const boxes = await page.evaluate((grid) => {
+    const links = [...document.querySelectorAll("main section li a")];
+    const box = (link?: Element | null) => {
+      if (!link) throw new Error("A card is not rendered");
+      const { y, width } = link.getBoundingClientRect();
+      return { y, width };
+    };
+    return {
+      first: box(links.at(0)),
+      last: box(links.at(-1)),
+      card: box(document.querySelector(`${grid} a`)),
+    };
+  }, GRID);
+  expect(boxes.last.y).toBeCloseTo(boxes.first.y, 0);
+  expect(boxes.first.width).toBeLessThan(boxes.card.width);
   await expect(suggestions(page).getByRole("list")).toHaveCSS(
     "overflow-x",
     "auto",
@@ -416,6 +449,10 @@ test("a part of the next suggestion shows that the row scrolls", async ({
       };
     });
 
+  // On a phone, six cards never fit.
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    expect(row.scrollWidth).toBeGreaterThan(row.clientWidth + 1);
+  }
   if (row.scrollWidth <= row.clientWidth + 1) {
     expect(row.cards.at(-1)?.right).toBeLessThanOrEqual(row.right);
     return;
