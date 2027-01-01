@@ -13,19 +13,24 @@ export const HEADER_HEIGHT = 64;
 export const isLarge = (page: Page) =>
   (page.viewportSize()?.width ?? 0) >= LARGE;
 
-/** Opens the home page. Nothing is loaded from YouTube. */
+/** React is ready when it has added its properties to the HTML. A click before that is a real link. */
+export async function waitForReact(page: Page) {
+  await page.waitForFunction(() => {
+    const card = document.querySelector("main li a");
+    return card && Object.keys(card).some((key) => key.startsWith("__react"));
+  });
+}
+
+/** Opens the home page. Nothing is loaded from YouTube, also in a second tab. */
 export const test = base.extend({
   page: async ({ page }, runTest) => {
-    await page.route(/ytimg\.com/, (route) => route.abort());
-    await page.route(/youtube-nocookie\.com/, (route) =>
+    const context = page.context();
+    await context.route(/ytimg\.com/, (route) => route.abort());
+    await context.route(/youtube-nocookie\.com/, (route) =>
       route.fulfill({ contentType: "text/html", body: "player" }),
     );
     await page.goto("/");
-    // React is ready when it has added its properties to the HTML. A click before that is a real link.
-    await page.waitForFunction(() => {
-      const card = document.querySelector("main li a");
-      return card && Object.keys(card).some((key) => key.startsWith("__react"));
-    });
+    await waitForReact(page);
     await runTest(page);
   },
 });

@@ -1,16 +1,27 @@
 "use client";
 
-import { Dices, SlidersHorizontal, X } from "lucide-react";
+import { Dices, Heart, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { ConcertDialog } from "~/app/_components/ConcertDialog";
 import { ConcertGrid } from "~/app/_components/ConcertGrid";
+import { FavouritesNote, SharedNote } from "~/app/_components/FavouritesNote";
 import { Filters } from "~/app/_components/Filters";
 import { Footer } from "~/app/_components/Footer";
 import { Modal } from "~/app/_components/Modal";
 import { Button } from "~/app/_components/ui/button";
 import { Input } from "~/app/_components/ui/input";
+import {
+  changeFavourites,
+  useFavourites,
+} from "~/app/_components/useFavourites";
 import {
   browse,
   type Concert,
@@ -25,8 +36,10 @@ import {
   viewUrl,
   yearsOf,
 } from "~/lib/browse";
+import { combineFavourites } from "~/lib/favourites";
 import { formatConcerts } from "~/lib/format";
 import { similarConcerts } from "~/lib/similar";
+import { cn } from "~/lib/utils";
 import { findTag } from "~/lib/vocabulary";
 
 /**
@@ -38,12 +51,25 @@ function stepsFromGrid(): number | undefined {
   return state?.stepsFromGrid;
 }
 
+/** For a link to favourites that a visitor opens while the site is already open in the tab. */
+function subscribeToHash(listener: () => void) {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
 /** The page for the filters in the URL. */
 export function Browse({ concerts }: { concerts: Concert[] }) {
   const params = useSearchParams();
+  // useSearchParams does not include the part after "#". pushState sends no event, but it changes
+  // `params`, and then React reads the hash again.
+  const hash = useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash,
+    () => "",
+  );
   const view = useMemo(
-    () => parseView(params, yearsOf(concerts)),
-    [params, concerts],
+    () => parseView(params, yearsOf(concerts), hash),
+    [params, concerts, hash],
   );
   return <BrowseView concerts={concerts} view={view} />;
 }
@@ -56,10 +82,27 @@ export function BrowseView({
   view: View;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const favourites = useFavourites();
+  // Everything that was a favourite since the visitor opened the favourites. A concert that they
+  // remove stays in the grid, so that the grid does not move and they can press the heart again.
+  const [listed, setListed] = useState<string[]>([]);
+  const nextListed = view.favourites
+    ? combineFavourites(listed, favourites ?? [])
+    : [];
+  if (nextListed.length !== listed.length) setListed(nextListed);
   const top = useRef<HTMLDivElement>(null);
   const totals = useMemo(() => countTags(concerts), [concerts]);
   const years = useMemo(() => yearsOf(concerts), [concerts]);
-  const result = useMemo(() => browse(concerts, view), [concerts, view]);
+  const result = useMemo(
+    () => browse(concerts, view, listed),
+    [concerts, view, listed],
+  );
+  const onSite = useMemo(
+    () => new Set(concerts.map(({ id }) => id)),
+    [concerts],
+  );
+  const countOnSite = (ids: string[]) =>
+    ids.filter((id) => onSite.has(id)).length;
   const opened = concerts.find(({ id }) => id === view.concert);
   const similar = useMemo(
     () => (opened ? similarConcerts(concerts, opened) : []),
@@ -68,7 +111,11 @@ export function BrowseView({
 
   /** The URL is always up to date. `view` can be late, for example after two fast clicks. */
   const now = () =>
-    parseView(new URLSearchParams(window.location.search), years);
+    parseView(
+      new URLSearchParams(window.location.search),
+      years,
+      window.location.hash,
+    );
 
   const change = (update: (view: View) => View) => {
     // The new result starts at the first cards again. Before pushState, so that Back also returns to
@@ -96,7 +143,7 @@ export function BrowseView({
   const openRandom = () => {
     // A second fast click would choose another concert and add a second step.
     if (now().concert !== null) return;
-    const found = browse(concerts, now()).concerts;
+    const found = browse(concerts, now(), listed).concerts;
     const concert = found[Math.floor(Math.random() * found.length)];
     if (concert) openConcert(concert.id, 1);
   };
@@ -124,7 +171,28 @@ export function BrowseView({
   const showOnlyTag = (id: string) =>
     change(({ sort }) => ({ ...EMPTY_VIEW, sort, tags: [id] }));
 
-  const hrefFor = (id: string) => viewUrl({ ...view, concert: id });
+  /** For a new tab. Without the concerts from a link, which can be a very long text on every card. */
+  const hrefFor = (id: string) =>
+    viewUrl({ ...view, shared: null, concert: id });
+
+  const showFavourites = view.favourites && !view.shared;
+  const toggleFavourites = () =>
+    change((view) => ({
+      ...view,
+      favourites: view.shared !== null || !view.favourites,
+      shared: null,
+    }));
+
+  const addShared = () => {
+    const { shared, sort } = now();
+    if (!shared) return;
+    changeFavourites((ids) => combineFavourites(ids, shared.ids));
+    window.history.replaceState(
+      null,
+      "",
+      viewUrl({ ...EMPTY_VIEW, sort, favourites: true }),
+    );
+  };
 
   const filters = (
     <Filters
@@ -173,6 +241,19 @@ export function BrowseView({
                 I&apos;m feeling fortuitous
               </span>
             </Button>
+            {favourites && (
+              <Button
+                variant={showFavourites ? "default" : "outline"}
+                aria-pressed={showFavourites}
+                title="Show only your favourites"
+                onClick={toggleFavourites}
+                className="shrink-0 px-3"
+              >
+                <Heart className={cn(showFavourites && "fill-current")} />
+                <span className="sr-only lg:not-sr-only">Favourites</span>
+                <span className="tabular-nums">{countOnSite(favourites)}</span>
+              </Button>
+            )}
           </div>
           <Button
             variant="outline"
@@ -198,9 +279,19 @@ export function BrowseView({
             ))}
           </select>
         </div>
+        {view.shared && (
+          <SharedNote
+            shared={view.shared}
+            onSite={countOnSite(view.shared.ids)}
+            onAdd={addShared}
+            onShowAll={() => change((view) => ({ ...view, shared: null }))}
+          />
+        )}
         <div className="flex min-h-7 flex-wrap items-center gap-2 text-sm">
           <span aria-live="polite">
-            {result.concerts.length > 0
+            {/* Without favourites, the text below says what to do. */}
+            {result.concerts.length > 0 ||
+            (showFavourites && listed.length === 0)
               ? formatConcerts(result.concerts.length)
               : "No concerts match"}
           </span>
@@ -215,6 +306,7 @@ export function BrowseView({
             </button>
           )}
         </div>
+        {showFavourites && <FavouritesNote />}
         <ConcertGrid
           // A new result starts at the first cards again. An open concert does not change it.
           key={viewUrl({ ...view, concert: null })}
@@ -296,6 +388,12 @@ function SelectedFilters({
   const size = SIZES.find(({ id }) => id === view.size);
   return (
     <>
+      {view.favourites && !view.shared && (
+        <Chip
+          label="Favourites"
+          onRemove={() => onChange((now) => ({ ...now, favourites: false }))}
+        />
+      )}
       {view.tags.map((id) => (
         <Chip
           key={id}
