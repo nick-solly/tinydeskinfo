@@ -99,7 +99,7 @@ export const concerts = createTable("concert", {
   manualFields: text("manual_fields").array().notNull().default([]),
   inputHash: varchar("input_hash", { length: 40 }).notNull(),
   model: text("model"),
-  /** The input that the model saw for the vibes. Null if it was not asked yet. */
+  /** The input that the model saw for the vibes. Null means that the next run must ask. */
   vibeHash: varchar("vibe_hash", { length: 40 }),
   taggedAt: timestamp("tagged_at", { withTimezone: true }).notNull(),
 }).enableRLS();
