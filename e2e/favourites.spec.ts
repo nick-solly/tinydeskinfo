@@ -1,18 +1,24 @@
 import { expect, type Page } from "@playwright/test";
 
-import { test, waitForReact } from "./page";
+import { boxOf, test, waitForReact } from "./page";
 
 const A = "sample-0001";
 const B = "sample-0002";
 const C = "sample-0003";
 
+/** Without the suggestions, which are in a section. */
+const GRID = "main li:not(section li)";
+
 const card = (page: Page, id: string) =>
-  page.locator("main li").filter({ hasText: id.replace("sample-", "Sample ") });
+  page.locator(GRID).filter({ hasText: id.replace("sample-", "Sample ") });
 const heart = (page: Page, id: string) =>
   card(page, id).getByRole("button", { name: /^Favourite:/ });
 const favouritesButton = (page: Page) =>
   page.getByRole("button", { name: /^Favourites/ });
-const cards = (page: Page) => page.locator("main li a");
+const cards = (page: Page) => page.locator(`${GRID} a`);
+const suggestions = (page: Page) =>
+  page.getByRole("region", { name: "More like your favourites" });
+const suggested = (page: Page) => suggestions(page).getByRole("link");
 
 const stored = (page: Page) =>
   page.evaluate(() => localStorage.getItem("favourites"));
@@ -262,7 +268,110 @@ test("without storage, the hearts are hidden and a link still works", async ({
   await expect(cards(page)).toHaveCount(2);
   await expect(heart(page, A)).toHaveCount(0);
   await expect(favouritesButton(page)).toHaveCount(0);
+  await expect(suggestions(page)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add to my favourites" }),
   ).toHaveCount(0);
+});
+
+test("suggestions are above the favourites, and a filter hides them", async ({
+  page,
+}) => {
+  await openWith(page, [A, B]);
+  await expect(favouritesButton(page)).toHaveText(/2$/);
+  await expect(suggestions(page)).toHaveCount(0);
+
+  await favouritesButton(page).click();
+  await expect(suggested(page)).toHaveCount(6);
+  await expect(suggested(page).first()).toContainText(/Like .*Sample 000[12]/);
+  const panel = await boxOf(suggestions(page));
+  const firstCard = await boxOf(cards(page).first());
+  expect(panel.bottom).toBeLessThan(firstCard.y);
+  const before = await suggested(page).allTextContents();
+
+  await page.getByLabel("Sort").selectOption("oldest");
+  await expect(cards(page).first()).toContainText("Sample 0002");
+  expect(await suggested(page).allTextContents()).toEqual(before);
+
+  const search = page.getByLabel("Search artist or title");
+  await search.fill("0001");
+  await expect(suggestions(page)).toHaveCount(0);
+  await search.fill("");
+  await expect(suggested(page)).toHaveCount(6);
+  expect(await suggested(page).allTextContents()).toEqual(before);
+
+  await page.goto("/?favourites=1&genre=rock");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(suggestions(page)).toHaveCount(0);
+});
+
+test("the suggestions stay until the visitor opens the favourites again", async ({
+  page,
+}) => {
+  await openWith(page, [A, B], "/?favourites=1");
+  await expect(suggested(page)).toHaveCount(6);
+  const before = await suggested(page).allTextContents();
+
+  const saved = suggestions(page)
+    .getByRole("button", { name: /^Favourite:/ })
+    .first();
+  await saved.click();
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expect(favouritesButton(page)).toHaveText(/3$/);
+  await expect(cards(page)).toHaveCount(3);
+  await heart(page, A).click();
+  await expect(favouritesButton(page)).toHaveText(/2$/);
+  expect(await suggested(page).allTextContents()).toEqual(before);
+
+  const href = await suggested(page).first().getAttribute("href");
+  await favouritesButton(page).click();
+  await expect(suggestions(page)).toHaveCount(0);
+  await favouritesButton(page).click();
+  await expect(suggested(page)).toHaveCount(6);
+  await expect(suggestions(page).locator(`a[href="${href}"]`)).toHaveCount(0);
+});
+
+test("a suggestion opens, and closing returns to the favourites", async ({
+  page,
+}) => {
+  await openWith(page, [A, B], "/?favourites=1");
+  await expect(suggested(page)).toHaveCount(6);
+  await suggested(page).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL("/?favourites=1");
+  await expect(suggested(page)).toHaveCount(6);
+});
+
+test("the suggestions are one line, and the page does not scroll sideways", async ({
+  page,
+}) => {
+  await openWith(page, [A, B], "/?favourites=1");
+  await expect(suggested(page)).toHaveCount(6);
+  const first = await boxOf(suggested(page).first());
+  const last = suggested(page).last();
+  expect((await boxOf(last)).y).toBeCloseTo(first.y, 0);
+  expect(first.width).toBeLessThan((await boxOf(cards(page).first())).width);
+
+  const width = await page.evaluate(() => document.body.clientWidth);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(width + 1);
+
+  await last.focus();
+  await expect
+    .poll(async () => {
+      const box = await boxOf(last);
+      return box.x + box.width;
+    })
+    .toBeLessThanOrEqual(width);
+});
+
+test("the concerts from a link have no suggestions", async ({ page }) => {
+  await openWith(page, [A], `/?favourites=1#favourites=2:${B},${C}`);
+  await expect(page.getByText("2 concerts from a link")).toBeVisible();
+  await expect(cards(page)).toHaveCount(2);
+  await expect(suggestions(page)).toHaveCount(0);
 });

@@ -9,6 +9,8 @@ type ConcertCardProps = {
   onOpen: (id: string) => void;
   /** From the `lg` width, the text is beside the picture and not below it. */
   asRow?: boolean;
+  /** Shown in place of the date and the views. */
+  note?: string;
 };
 
 export function ConcertCard({
@@ -16,6 +18,7 @@ export function ConcertCard({
   href,
   onOpen,
   asRow = false,
+  note,
 }: ConcertCardProps) {
   return (
     <div className="relative">
@@ -57,15 +60,19 @@ export function ConcertCard({
           >
             {concert.artistName ?? concert.title}
           </div>
-          <div className="text-sm text-muted-foreground">
-            <span className="whitespace-nowrap">
-              {formatDate(concert.date)}
-            </span>{" "}
-            ·{" "}
-            <span className="whitespace-nowrap">
-              {formatViews(concert.viewCount)}
-            </span>
-          </div>
+          {note ? (
+            <div className="line-clamp-2 break-words text-sm">{note}</div>
+          ) : (
+            <div className="text-sm text-muted-foreground">
+              <span className="whitespace-nowrap">
+                {formatDate(concert.date)}
+              </span>{" "}
+              ·{" "}
+              <span className="whitespace-nowrap">
+                {formatViews(concert.viewCount)}
+              </span>
+            </div>
+          )}
         </div>
       </a>
       {/* Beside the link and not inside it, because a link cannot contain a button. */}
