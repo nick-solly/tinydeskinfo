@@ -16,6 +16,7 @@ import { FavouritesNote, SharedNote } from "~/app/_components/FavouritesNote";
 import { Filters } from "~/app/_components/Filters";
 import { Footer } from "~/app/_components/Footer";
 import { Modal } from "~/app/_components/Modal";
+import { Suggestions } from "~/app/_components/Suggestions";
 import { Button } from "~/app/_components/ui/button";
 import { Input } from "~/app/_components/ui/input";
 import {
@@ -38,7 +39,7 @@ import {
 } from "~/lib/browse";
 import { combineFavourites } from "~/lib/favourites";
 import { formatConcerts } from "~/lib/format";
-import { similarConcerts } from "~/lib/similar";
+import { similarConcerts, suggestConcerts } from "~/lib/similar";
 import { cn } from "~/lib/utils";
 import { findTag } from "~/lib/vocabulary";
 
@@ -103,6 +104,23 @@ export function BrowseView({
   );
   const countOnSite = (ids: string[]) =>
     ids.filter((id) => onSite.has(id)).length;
+
+  const showFavourites = view.favourites && !view.shared;
+  // The favourites when the visitor opened them. So the suggestions stay while the visitor presses hearts.
+  const [basis, setBasis] = useState<string[]>([]);
+  const nextBasis = !showFavourites
+    ? []
+    : basis.length > 0
+      ? basis
+      : (favourites ?? []).filter((id) => onSite.has(id));
+  if (nextBasis.length !== basis.length) setBasis(nextBasis);
+  const suggestions = useMemo(
+    () => (basis.length > 0 ? suggestConcerts(concerts, basis) : []),
+    [concerts, basis],
+  );
+  const showSuggestions =
+    suggestions.length > 0 && !hasFilters({ ...view, favourites: false });
+
   const opened = concerts.find(({ id }) => id === view.concert);
   const similar = useMemo(
     () => (opened ? similarConcerts(concerts, opened) : []),
@@ -175,7 +193,6 @@ export function BrowseView({
   const hrefFor = (id: string) =>
     viewUrl({ ...view, shared: null, concert: id });
 
-  const showFavourites = view.favourites && !view.shared;
   const toggleFavourites = () =>
     change((view) => ({
       ...view,
@@ -285,6 +302,13 @@ export function BrowseView({
             onSite={countOnSite(view.shared.ids)}
             onAdd={addShared}
             onShowAll={() => change((view) => ({ ...view, shared: null }))}
+          />
+        )}
+        {showSuggestions && (
+          <Suggestions
+            suggestions={suggestions}
+            hrefFor={hrefFor}
+            onOpen={(id) => openConcert(id, 1)}
           />
         )}
         <div className="flex min-h-7 flex-wrap items-center gap-2 text-sm">
