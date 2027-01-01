@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import {
   boxOf,
@@ -18,6 +18,12 @@ async function openConcert(page: Page) {
   // A normal click could first scroll the page.
   await page.locator("main li a").nth(8).dispatchEvent("click");
   return page.getByRole("dialog");
+}
+
+/** The id of the concert in the window. The URL changes earlier than the window. */
+async function shownId(dialog: Locator) {
+  const player = await dialog.locator("iframe").getAttribute("src");
+  return player?.split("/").at(-1);
 }
 
 test("the concert window is visible and fits the screen", async ({ page }) => {
@@ -86,6 +92,37 @@ test("closing the concert window returns to the same place", async ({
   await page.goBack();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => scrollPosition(page)).toBeCloseTo(position, -1);
+});
+
+test("closing after two similar concerts returns to the grid", async ({
+  page,
+}) => {
+  await page.goto("/?genre=rock");
+  const grid = page.url();
+  const dialog = await openConcert(page);
+  const ids = [await shownId(dialog)];
+  for (const index of [0, 1]) {
+    await dialog
+      .getByRole("listitem")
+      .getByRole("link")
+      .nth(index)
+      .dispatchEvent("click");
+    await expect.poll(() => shownId(dialog)).not.toBe(ids.at(-1));
+    ids.push(await shownId(dialog));
+  }
+
+  await page.goBack();
+  await expect.poll(() => shownId(dialog)).toBe(ids[1]);
+  await page.goForward();
+  await expect.poll(() => shownId(dialog)).toBe(ids[2]);
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(grid);
+
+  // The three concerts are after the grid in the history, not before it.
+  await page.goForward();
+  await expect.poll(() => shownId(dialog)).toBe(ids[0]);
 });
 
 test("the filters window fills the screen and scrolls to the end", async ({
