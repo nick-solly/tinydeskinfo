@@ -109,6 +109,22 @@ describe("fetchVideos", () => {
     });
   });
 
+  test.each([
+    ["PT45S", 45],
+    ["PT13M", 780],
+    ["PT1H0M5S", 3605],
+    ["P1DT2H", 93_600],
+    ["P2D", 172_800],
+    ["P0D", 0],
+  ])("reads the length %s as %i seconds", async (duration, seconds) => {
+    const youtube = fakeYouTube(
+      ["a"],
+      [video("a", { contentDetails: { duration } })],
+    );
+    const [row] = await fetchVideos(youtube, [], NOW);
+    expect(row?.duration).toBe(seconds);
+  });
+
   test("reads every page of the playlist", async () => {
     const ids = Array.from({ length: 120 }, (_, index) => `video-${index}`);
     const videos = ids.map((id) => video(id));
