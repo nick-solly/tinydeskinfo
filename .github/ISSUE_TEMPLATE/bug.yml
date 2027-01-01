@@ -1,0 +1,24 @@
+name: Something is wrong
+description: A bug on the site, or a concert with a wrong tag or website
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong?
+      description: What did you see, and what did you expect? Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it?
+      description: The link to the concert or the page, and the steps to repeat the problem.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: Not needed for a wrong tag or website.
+      placeholder: Safari on an iPhone 15

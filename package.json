@@ -2,6 +2,7 @@
   "name": "tinydeskinfo",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": "26.x"
@@ -11,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
+    "db:seed": "node --env-file-if-exists=.env e2e/seed.ts",
     "db:studio": "drizzle-kit studio",
     "dev": "next dev",
     "lint": "eslint .",
