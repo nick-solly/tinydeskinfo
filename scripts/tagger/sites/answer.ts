@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { z } from "zod/v4";
+import type { z } from "zod";
 
 /** Who is meant. Several artists can have the same name, so the model also gets one concert. */
 export type Artist = { name: string; title: string; description: string };
