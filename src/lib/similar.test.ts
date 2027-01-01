@@ -151,6 +151,18 @@ test("a suggestion names the most similar favourite, or the first if equal", () 
   expect(result).toEqual(["new-jazz like jazz-2", "new-cello like violin"]);
 });
 
+test("a suggestion does not name an earlier favourite that is less similar", () => {
+  const concerts = [
+    concert("drums", { tags: ["drums"] }),
+    concert("jazz-drums", { tags: ["jazz", "drums"] }),
+    concert("new", { tags: ["jazz", "drums"] }),
+    concert("other", { tags: ["rock"] }),
+  ];
+  expect(suggested(["drums", "jazz-drums"], concerts)).toEqual([
+    "new like jazz-drums",
+  ]);
+});
+
 test("equal suggestions: the size and the date of the favourite that they are like", () => {
   const duo = { tags: ["jazz"], groupSize: "duo" as const };
   const result = suggested(
