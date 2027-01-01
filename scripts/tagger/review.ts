@@ -6,14 +6,19 @@ import { TAGS } from "../../src/lib/vocabulary.ts";
 import { readJson, writeJson } from "./files.ts";
 import type { Review, VideoReview } from "./score.ts";
 import type { Candidate } from "./store.ts";
-import type { TrialAnswers } from "./trial.ts";
+import {
+  reviewFile,
+  TAG_TRIAL,
+  type Tagged,
+  type Trial,
+  type TrialAnswers,
+} from "./trial.ts";
 
-const REVIEW_FILE = "review.json";
 const PORT = 4321;
 
 export function toReviewVideos(
   sample: Candidate[],
-  answers: Record<string, TrialAnswers>,
+  answers: Record<string, TrialAnswers<Tagged>>,
 ) {
   return sample.map(({ video }) => {
     // The page shows the tags of all models together, without the model names.
@@ -37,8 +42,11 @@ export function toReviewVideos(
 
 export function createReviewServer(
   sample: Candidate[],
-  answers: Record<string, TrialAnswers>,
+  answers: Record<string, TrialAnswers<Tagged>>,
+  trial: Pick<Trial<Tagged>, "prefix" | "facets"> = TAG_TRIAL,
 ) {
+  const file = reviewFile(trial);
+  const vocabulary = TAGS.filter(({ facet }) => trial.facets.includes(facet));
   const videos = toReviewVideos(sample, answers);
   const ids = new Set(videos.map(({ id }) => id));
   return createServer((request, response) => {
@@ -53,10 +61,10 @@ export function createReviewServer(
       ) {
         response.writeHead(403).end();
       } else if (request.url === "/data") {
-        const review = readJson<Review>(REVIEW_FILE) ?? {};
+        const review = readJson<Review>(file) ?? {};
         response.setHeader("Content-Type", "application/json");
         response.setHeader("Cache-Control", "no-store");
-        response.end(JSON.stringify({ videos, vocabulary: TAGS, review }));
+        response.end(JSON.stringify({ videos, vocabulary, review }));
       } else if (save) {
         const { id, answer } = JSON.parse(await text(request)) as {
           id: string;
@@ -67,8 +75,8 @@ export function createReviewServer(
           return;
         }
         // Only this video is replaced, so an old browser tab cannot undo the others.
-        const review = readJson<Review>(REVIEW_FILE) ?? {};
-        writeJson(REVIEW_FILE, { ...review, [id]: answer });
+        const review = readJson<Review>(file) ?? {};
+        writeJson(file, { ...review, [id]: answer });
         response.end();
       } else {
         response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -84,10 +92,13 @@ export function createReviewServer(
 /** Serves the review page on this computer only. Every click is saved. */
 export function serveReview(
   sample: Candidate[],
-  answers: Record<string, TrialAnswers>,
+  answers: Record<string, TrialAnswers<Tagged>>,
+  trial: Pick<Trial<Tagged>, "prefix" | "facets"> = TAG_TRIAL,
 ) {
-  createReviewServer(sample, answers).listen(PORT, "127.0.0.1", () => {
+  createReviewServer(sample, answers, trial).listen(PORT, "127.0.0.1", () => {
     console.log(`Review the tags at http://localhost:${PORT}`);
-    console.log("Answers go to .tagger/review.json. Press Ctrl+C to stop.");
+    console.log(
+      `Answers go to .tagger/${reviewFile(trial)}. Press Ctrl+C to stop.`,
+    );
   });
 }

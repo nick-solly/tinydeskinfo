@@ -19,13 +19,35 @@ test.each([
       scheduled: true,
     },
   ],
-  [["trial", "--again"], { command: "trial", again: true }],
-  [["review"], { command: "review" }],
+  [["trial", "--again"], { command: "trial", again: true, vibes: false }],
+  [["trial", "--vibes"], { command: "trial", again: false, vibes: true }],
+  [["review"], { command: "review", vibes: false }],
+  [["review", "--vibes"], { command: "review", vibes: true }],
+  [
+    ["find-vibes", "--write", "--all"],
+    {
+      command: "find-vibes",
+      write: true,
+      production: false,
+      all: true,
+      scheduled: false,
+    },
+  ],
+  [
+    ["import-review", "review.json", "--vibes"],
+    {
+      command: "import-review",
+      file: "review.json",
+      vibes: true,
+      ...NO_CHANGE,
+    },
+  ],
   [
     ["import-review", "review.json", "--write"],
     {
       command: "import-review",
       file: "review.json",
+      vibes: false,
       write: true,
       production: false,
     },
@@ -106,6 +128,11 @@ test.each([
   [
     ["delete-image-tags", "abc", "--write"],
     'delete-image-tags takes no argument, but got "abc". It always works on all videos.',
+  ],
+  [["run", "--vibes"], "run does not accept --vibes"],
+  [
+    ["find-vibes", "abc"],
+    'find-vibes takes no argument, but got "abc". It always works on all concerts.',
   ],
   [["run", "abc"], 'run takes no argument, but got "abc"'],
   [["trial", "abc"], 'trial takes no argument, but got "abc"'],
