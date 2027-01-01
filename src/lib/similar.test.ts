@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { type Concert } from "./browse";
-import { similarConcerts } from "./similar";
+import { similarConcerts, suggestConcerts } from "./similar";
 
 function concert(id: string, values: Partial<Concert> = {}): Concert {
   return {
@@ -106,4 +106,79 @@ test("returns nothing if no tag says anything", () => {
     ),
   ).toEqual([]);
   expect(similar(concert("open"), concert("other"))).toEqual([]);
+});
+
+/** The ids of the suggestions, each with the id of the favourite that it is like. */
+function suggested(favourites: string[], concerts: Concert[]) {
+  return suggestConcerts(concerts, favourites).map(
+    ({ concert, like }) => `${concert.id} like ${like.id}`,
+  );
+}
+
+const several = (count: number, name: string, tags: string[]) =>
+  Array.from({ length: count }, (_, index) =>
+    concert(`${name}-${index}`, { tags }),
+  );
+
+test("a small part of the favourites also gets a suggestion", () => {
+  const jazz = several(8, "jazz-favourite", ["jazz"]);
+  const country = several(2, "country-favourite", ["country"]);
+  const result = suggested(
+    [...jazz, ...country].map(({ id }) => id),
+    [
+      ...jazz,
+      ...country,
+      ...several(10, "jazz", ["jazz"]),
+      ...several(10, "country", ["country"]),
+      ...several(10, "rock", ["rock"]),
+    ],
+  );
+  expect(result).toHaveLength(6);
+  expect(result.filter((text) => text.startsWith("jazz-"))).toHaveLength(5);
+  expect(result.filter((text) => text.startsWith("country-"))).toHaveLength(1);
+});
+
+test("a suggestion names the most similar favourite, or the first if equal", () => {
+  const concerts = [
+    concert("violin", { tags: ["violin"] }),
+    concert("jazz-1", { tags: ["jazz"] }),
+    concert("jazz-2", { tags: ["jazz"] }),
+    concert("new-cello", { tags: ["cello"] }),
+    concert("new-jazz", { tags: ["jazz"] }),
+    concert("other", { tags: ["rock"] }),
+  ];
+  const result = suggested(["jazz-2", "violin", "jazz-1"], concerts);
+  expect(result).toEqual(["new-jazz like jazz-2", "new-cello like violin"]);
+});
+
+test("equal suggestions: the size and the date of the favourite that they are like", () => {
+  const duo = { tags: ["jazz"], groupSize: "duo" as const };
+  const result = suggested(
+    ["rock", "jazz"],
+    [
+      concert("rock", { tags: ["rock"], date: "2010-01-01" }),
+      concert("jazz", duo),
+      concert("other-size", { tags: ["jazz"], groupSize: "solo" }),
+      concert("far", { ...duo, date: "2010-01-01" }),
+      concert("near-b", { ...duo, date: "2020-02-01" }),
+      concert("near-a", { ...duo, date: "2019-12-01" }),
+    ],
+  );
+  expect(result).toEqual([
+    "near-a like jazz",
+    "near-b like jazz",
+    "far like jazz",
+    "other-size like jazz",
+  ]);
+});
+
+test("ignores favourites that are not on the site", () => {
+  const concerts = [
+    concert("jazz", { tags: ["jazz"] }),
+    concert("new", { tags: ["jazz"] }),
+    concert("other", { tags: ["rock"] }),
+  ];
+  expect(suggested(["gone", "jazz"], concerts)).toEqual(["new like jazz"]);
+  expect(suggested(["gone"], concerts)).toEqual([]);
+  expect(suggested([], concerts)).toEqual([]);
 });
