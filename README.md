@@ -93,7 +93,7 @@ bugs that the newest WebKit does not have.
   before you correct tags by hand.
 
 The workflow "Tag new concerts" runs it every day. It uses its own database user, which can read
-videos and can change only the two concert tables:
+videos and can change only the two concert tables and the table of websites:
 
 ```sql
 CREATE ROLE tagger LOGIN PASSWORD '<password>';
@@ -103,6 +103,27 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON tinydeskinfo_concert, tinydeskinfo_conce
 CREATE POLICY tagger_read ON tinydeskinfo_video FOR SELECT TO tagger USING (true);
 CREATE POLICY tagger_all ON tinydeskinfo_concert TO tagger USING (true) WITH CHECK (true);
 CREATE POLICY tagger_all ON tinydeskinfo_concert_tag TO tagger USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE ON tinydeskinfo_artist_site TO tagger;
+CREATE POLICY tagger_all ON tinydeskinfo_artist_site TO tagger USING (true) WITH CHECK (true);
+```
+
+#### Websites of artists
+
+The tagger also finds the address behind the button "Visit website" in the concert window:
+
+- `find-sites` searches the web once for each new artist, and opens the page to check that it belongs to
+  the artist. "Tag new concerts" runs it every day, after the tags. It costs about USD 0.02 for each
+  artist.
+- `check-sites` opens every link again, because old domains often become betting sites. The workflow
+  "Check links to artists' websites" runs it every quarter. It costs about USD 0.30.
+- Both reports list the links that a person can check. They are in `.tagger/`, and in the log of the
+  workflow.
+- To set or remove a link by hand, write the name of the artist as the site shows it. The jobs never
+  change such a link:
+
+```bash
+pnpm tagger set-site "Agnes Obel" --url https://www.agnesobel.com/ --write --production
+pnpm tagger set-site "Agnes Obel" --none --write --production
 ```
 
 The `refresh` function runs every hour from a pg_cron job in the production database. It deletes
